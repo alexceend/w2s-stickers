@@ -382,6 +382,8 @@ def clean_text(v, default, limit=128):
 
 def convert_pack(input_path, outdir, default_emoji="\U0001F600", title=None, author=None,
                  cap=MAX_BYTES, emoji_map=None):
+    if not (isinstance(default_emoji, str) and is_single_emoji(default_emoji) and utf8_ok(default_emoji)):
+        default_emoji = "\U0001F600"  # a typo like "hola" must never reach the manifest
     src = Source(input_path)
     meta = src.meta()
     entries = meta["stickers"]

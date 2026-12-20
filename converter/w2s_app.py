@@ -85,7 +85,7 @@ def auto_emojis(out, default, log=print):
     try:
         import emoji_suggest as es
         mdir = es.default_model_dir()
-        if any(not (mdir / f).exists() for f in es.FILES):
+        if any(not (mdir / f).exists() or es._sha256(mdir / f) != es.SHA256[f] for f in es.FILES):  # missing OR corrupt
             log("Descargando el modelo de emojis (una sola vez, ~155 MB)…" if ES else "Downloading the emoji model (once, ~155 MB)…")
             es.download(mdir, log=lambda m: None)
         log("Eligiendo un emoji para cada sticker…" if ES else "Picking an emoji for each sticker…")
@@ -156,7 +156,7 @@ GUIDE = {
          "PNG listos para Signal.", ""),
         ("4  Súbelos a Signal", "s"),
         ("Pulsa «Subir a Signal» (aparece al terminar la conversión). La app abre Signal en modo local, sube el pack con "
-         "los emojis ya puestos y te da el enlace. Antes, cierra Signal del todo. Los packs no se pueden editar ni borrar: "
+         "los emojis ya puestos y te da el enlace. Si Signal está abierto, la app lo cierra y lo vuelve a abrir sola. Los packs no se pueden editar ni borrar: "
          "prueba antes con 2 stickers.", ""),
     ],
     False: [
@@ -171,7 +171,7 @@ GUIDE = {
         ("Go to the “Convert” tab, pick that ZIP and click “Convert”. A folder with Signal-ready PNGs opens.", ""),
         ("4  Upload to Signal", "s"),
         ("Click “Upload to Signal” (it appears when the conversion ends). The app opens Signal in local mode, uploads the "
-         "pack with the emojis already set and gives you the link. Quit Signal completely first. Packs cannot be edited "
+         "pack with the emojis already set and gives you the link. If Signal is open, the app quits and reopens it for you. Packs cannot be edited "
          "or deleted: try 2 stickers first.", ""),
     ],
 }
@@ -182,15 +182,19 @@ T.update({
     "up_close": ("Signal está abierto. Ciérralo del todo (también el icono de la bandeja del sistema) y pulsa Reintentar.",
                  "Signal is open. Quit it completely (also the system-tray icon) and press Retry."),
     "up_confirm": ("Voy a subir a Signal el pack «{title}» de {author} ({n} stickers) con estos emojis:\n\n{emojis}\n\n"
-                   "• Cerraré Signal, lo abriré unos segundos en modo local y lo volveré a abrir.\n"
+                   "• Si Signal está abierto lo cerraré yo (cierre inmediato: no pierdes mensajes, pero guarda antes lo que estés escribiendo), lo abriré unos segundos en modo local y lo volveré a abrir.\n"
                    "• Un pack subido NO se puede editar ni borrar.\n\n¿Subirlo ahora?",
                    "I will upload the pack “{title}” by {author} ({n} stickers) to Signal with these emojis:\n\n{emojis}\n\n"
-                   "• Signal will be closed, opened briefly in local mode, then reopened.\n"
+                   "• If Signal is open I will close it myself (an immediate close: no messages are lost, but finish anything you are typing first), open it briefly in local mode, then reopen it.\n"
                    "• An uploaded pack CANNOT be edited or deleted.\n\nUpload it now?"),
     "up_done": ("Pack subido. El enlace está copiado al portapapeles:\n\n{link}\n\n{inst}",
                 "Pack uploaded. The link was copied to the clipboard:\n\n{link}\n\n{inst}"),
     "up_inst": ("Ya aparece en Signal (Ajustes → Stickers). Compártelo para que otros lo instalen.",
                 "It should now appear in Signal (Settings → Stickers). Share the link so others can install it."),
+    "up_invalid": ("La validación encontró problemas en este pack (mira el registro). No lo subo para no publicar un pack roto.",
+                   "Validation found problems in this pack (see the log). I will not upload it so a broken pack is not published."),
+    "up_wait": ("Se está subiendo el pack. Espera a que termine para cerrar la ventana.",
+                "The pack is being uploaded. Wait for it to finish before closing the window."),
     "up_inst_no": ("Ábrelo en Signal para instalarlo.", "Open it in Signal to install it."),
     "tab_guide": ("Guía", "Guide"),
     "tab_conv": ("Convertir", "Convert"),
@@ -198,6 +202,94 @@ T.update({
     "theme": ("Claro / oscuro", "Light / dark"),
     "to_conv": ("Ir a convertir →", "Go to Convert →"),
 })
+
+
+def _mix(c1, c2, t):
+    """Blend two #rrggbb colors (t=0 -> c1, t=1 -> c2)."""
+    a, b = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (c1, c2)]
+    return "#%02x%02x%02x" % tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def make_round_button():
+    """Rounded (pill) button: ttk cannot round corners, so it is drawn on a Canvas. Imported lazily with tkinter."""
+    import tkinter as tk
+    import tkinter.font as tkfont
+
+    class RoundButton(tk.Canvas):
+        def __init__(self, parent, text, command=None, colors=None, kind="normal", circle=False, font=None):
+            super().__init__(parent, highlightthickness=0, bd=0, cursor="hand2")
+            self._text, self._cmd, self._colors, self.kind = text, command, colors, kind
+            self._state, self._hover, self._down, self._circle = "normal", False, False, circle
+            self._font = tkfont.Font(font=font) if font else tkfont.Font(family="DejaVu Sans", size=10, weight="bold")
+            self.bind("<Enter>", lambda e: self._set(hover=True))
+            self.bind("<Leave>", lambda e: self._set(hover=False, down=False))
+            self.bind("<ButtonPress-1>", lambda e: self._set(down=True))
+            self.bind("<ButtonRelease-1>", self._release)
+            self.bind("<Configure>", lambda e: self.redraw())
+            self._fit()
+
+        def _fit(self):
+            h = 38
+            w = h if self._circle else self._font.measure(self._text) + 44
+            super().configure(width=w, height=h)
+
+        def _set(self, hover=None, down=None):
+            if hover is not None:
+                self._hover = hover
+            if down is not None:
+                self._down = down
+            self.redraw()
+
+        def _release(self, e):
+            was = self._down
+            self._set(down=False)
+            if was and self._state == "normal" and 0 <= e.x <= self.winfo_width() and 0 <= e.y <= self.winfo_height() and self._cmd:
+                self._cmd()
+
+        def configure(self, cnf=None, **kw):
+            kw.update(cnf or {})
+            if "state" in kw:
+                self._state = kw.pop("state")
+                super().configure(cursor="hand2" if self._state == "normal" else "arrow")
+            if "command" in kw:
+                self._cmd = kw.pop("command")
+            if "text" in kw:
+                self._text = kw.pop("text")
+                self._fit()
+            if kw:
+                super().configure(**kw)
+            self.redraw()
+
+        config = configure
+
+        def redraw(self):
+            c = self._colors()
+            w, h = self.winfo_width(), self.winfo_height()
+            if w < 4:
+                return
+            self.delete("all")
+            super().configure(bg=c["base"])
+            if self.kind == "accent":
+                fill, fg = c["accent"], c["on_accent"]
+                if self._hover:
+                    fill = _mix(fill, "#ffffff", 0.18)
+                if self._down:
+                    fill = _mix(c["accent"], "#000000", 0.18)
+            else:
+                fill, fg = c["s0"], c["text"]
+                if self._hover:
+                    fill = c["s1"]
+                if self._down:
+                    fill = _mix(c["s1"], "#000000", 0.15)
+            if self._state != "normal":
+                fill, fg = c["s1"] if self.kind == "accent" else c["mantle"], c["sub"]
+            # true pill: a half-circle at each end plus a rectangle between them
+            self.create_oval(0, 0, h - 1, h - 1, fill=fill, outline=fill)
+            self.create_oval(w - h, 0, w - 1, h - 1, fill=fill, outline=fill)
+            self.create_rectangle(h / 2, 0, w - h / 2, h - 1, fill=fill, outline=fill)
+            self.create_text(w / 2, h / 2, text=self._text, fill=fg, font=self._font)
+
+    return RoundButton
 
 
 def gui(preselected=None):
@@ -214,7 +306,15 @@ def gui(preselected=None):
     except tk.TclError:
         pass
     FONT = ("Segoe UI" if sys.platform == "win32" else "DejaVu Sans", 10)
-    state = {"out": None, "theme": "mocha"}
+    RoundButton = make_round_button()
+
+    def rbtn(parent, text, command=None, kind="normal", circle=False):
+        b = RoundButton(parent, text, command, colors=lambda: PALETTES[state["theme"]], kind=kind, circle=circle,
+                        font=(FONT[0], 11 if kind == "accent" else 10, "bold"))
+        plain.append((b, "btn"))
+        return b
+
+    state = {"out": None, "theme": "mocha", "problems": None, "converting": False, "uploading": False}
     plain = []  # tk (non-ttk) widgets restyled on theme change
 
     def paint():
@@ -242,6 +342,9 @@ def gui(preselected=None):
                      focuscolor=c["mantle"], lightcolor=c["mantle"], darkcolor=c["mantle"])
         st.map("TNotebook.Tab", background=[("selected", c["s0"])], foreground=[("selected", c["accent"])])
         for w, kind in plain:
+            if kind == "btn":
+                w.redraw()
+                continue
             w.configure(bg=c["mantle"], fg=c["text"], insertbackground=c["text"], selectbackground=c["accent"],
                         selectforeground=c["on_accent"], highlightbackground=c["s1"], highlightcolor=c["accent"])
             if kind == "guide":
@@ -262,8 +365,8 @@ def gui(preselected=None):
     head.pack(fill="x", padx=16, pady=(14, 0))
     ttk.Label(head, text="W2S Stickers", style="Title.TLabel").pack(side="left")
     ttk.Label(head, text="  " + tr("subtitle"), style="Sub.TLabel").pack(side="left", pady=(8, 0))
-    ttk.Button(head, text="◐", width=3, command=lambda: (state.update(theme="latte" if state["theme"] == "mocha" else "mocha"), paint())
-               ).pack(side="right")
+    rbtn(head, "◐", lambda: (state.update(theme="latte" if state["theme"] == "mocha" else "mocha"), paint()),
+         circle=True).pack(side="right")
 
     nb = ttk.Notebook(root)
     nb.pack(fill="both", expand=True, padx=16, pady=12)
@@ -282,7 +385,7 @@ def gui(preselected=None):
     for line, tag in GUIDE[ES]:
         gt.insert("end", line + "\n", tag)
     gt.configure(state="disabled")
-    ttk.Button(tab_guide, text=tr("to_conv"), style="Accent.TButton", command=lambda: nb.select(tab_conv)).pack(anchor="e")
+    rbtn(tab_guide, tr("to_conv"), lambda: nb.select(tab_conv), kind="accent").pack(anchor="e")
 
     # ---- convert tab
     zip_var, title_var, author_var, emoji_var, out_var = (tk.StringVar() for _ in range(5))
@@ -305,14 +408,14 @@ def gui(preselected=None):
         if p:
             set_zip(p)
 
-    ttk.Button(row, text=tr("pick"), command=pick).pack(side="left", padx=(8, 0))
+    rbtn(row, tr("pick"), pick).pack(side="left", padx=(8, 0))
     form = ttk.Frame(tab_conv)
     form.pack(fill="x", pady=10)
     for i, (key, var) in enumerate((("pack", title_var), ("author", author_var), ("emoji", emoji_var), ("out", out_var))):
         ttk.Label(form, text=tr(key)).grid(row=i, column=0, sticky="w", pady=3)
         ttk.Entry(form, textvariable=var).grid(row=i, column=1, sticky="ew", padx=(10, 0), pady=3)
     form.columnconfigure(1, weight=1)
-    btn = ttk.Button(tab_conv, text=tr("go"), style="Accent.TButton")
+    btn = rbtn(tab_conv, tr("go"), kind="accent")
     btn.pack(pady=(2, 10))
     logbox = text_widget(tab_conv, "log", height=6, state="disabled")
     logbox.pack(fill="both", expand=True)
@@ -339,24 +442,28 @@ def gui(preselected=None):
         if not zip_var.get() or not Path(zip_var.get()).is_file():
             messagebox.showwarning(tr("title"), tr("nozip"))
             return
+        state.update(out=None, problems=None, converting=True)  # an old pack must never be uploaded by mistake
+        upbtn.pack_forget()
         btn.configure(state="disabled")
         append(tr("busy") + "\n")
         threading.Thread(target=work, daemon=True, args=((zip_var.get(), out_var.get(), title_var.get().strip(),
                                                           author_var.get().strip(), emoji_var.get().strip()),)).start()
 
     btn.configure(command=go)
-    upbtn = ttk.Button(tab_conv, text=tr("upload"), style="Accent.TButton")
+    upbtn = rbtn(tab_conv, tr("upload"), kind="accent")
 
     def do_upload():
         import signal_import as si
         out = state["out"]
+        if not out or state.get("converting") or state.get("uploading"):
+            return
+        if state.get("problems"):
+            messagebox.showerror(tr("title"), tr("up_invalid"))
+            return
         exe = si.find_signal()
         if not exe:
             messagebox.showerror(tr("title"), tr("up_noexe"))
             return
-        while si.signal_running():
-            if not messagebox.askretrycancel(tr("title"), tr("up_close")):
-                return
         try:
             t, a, items = si.load_pack(out)
         except si.SignalError as e:
@@ -365,17 +472,18 @@ def gui(preselected=None):
         if not messagebox.askokcancel(tr("title"), tr("up_confirm").format(title=t, author=a, n=len(items),
                                                                          emojis=" ".join(e for _, e in items))):
             return
+        state["uploading"] = True
         upbtn.configure(state="disabled")
         btn.configure(state="disabled")
 
         def work_up():
             try:
-                r = si.upload_pack(out, exe=exe, log=lambda m: q.put(m + "\n"))
+                r = si.upload_pack(out, exe=exe, log=lambda m: q.put(m + "\n"), close_running=True)
                 q.put(("__uploaded__", r))
             except si.SignalError as e:
-                q.put(("__error__", str(e)))
+                q.put(("__uperror__", str(e)))
             except Exception as e:  # never a silent crash
-                q.put(("__error__", f"{type(e).__name__}: {e}"))
+                q.put(("__uperror__", f"{type(e).__name__}: {e}"))
 
         threading.Thread(target=work_up, daemon=True).start()
 
@@ -387,17 +495,19 @@ def gui(preselected=None):
                 item = q.get_nowait()
                 if isinstance(item, tuple) and item[0] == "__done__":
                     ok, bad, problems, out = item[1]
-                    state["out"] = out
+                    state.update(out=out, problems=problems, converting=False)
                     btn.configure(state="normal")
                     append(f"\n{tr('done')}: {out}\n")
                     if problems:
                         append("\n".join(problems) + "\n")
                     open_folder(out)
-                    if ok:
+                    if ok and not problems:
+                        upbtn.configure(state="normal")
                         upbtn.pack(pady=(0, 8), before=logbox)
                     messagebox.showinfo(tr("title"), f"{tr('done')}: {ok} OK, {bad} ✗\n{out}\n\nPASOS-SIGNAL.txt")
                 elif isinstance(item, tuple) and item[0] == "__uploaded__":
                     r = item[1]
+                    state["uploading"] = False
                     btn.configure(state="normal")
                     upbtn.configure(state="normal")
                     root.clipboard_clear()
@@ -405,9 +515,16 @@ def gui(preselected=None):
                     append(f"\n{tr('done')}: {r['link']}\n")
                     messagebox.showinfo(tr("title"), tr("up_done").format(
                         link=r["link"], inst=tr("up_inst") if r.get("installed") else tr("up_inst_no")))
-                elif isinstance(item, tuple) and item[0] == "__error__":
+                elif isinstance(item, tuple) and item[0] == "__uperror__":
+                    state["uploading"] = False
                     btn.configure(state="normal")
                     upbtn.configure(state="normal")
+                    append(f"\nERROR: {item[1]}\n")
+                    messagebox.showerror(tr("title"), item[1])
+                elif isinstance(item, tuple) and item[0] == "__error__":
+                    state.update(converting=False, out=None, problems=None)
+                    btn.configure(state="normal")
+                    upbtn.pack_forget()
                     append(f"\nERROR: {item[1]}\n")
                     messagebox.showerror(tr("title"), item[1])
                 else:
@@ -416,6 +533,13 @@ def gui(preselected=None):
             pass
         root.after(100, pump_all)
 
+    def on_close():
+        if state.get("uploading"):
+            messagebox.showwarning(tr("title"), tr("up_wait"))
+            return  # closing now would leave Signal open in debugging mode mid-upload
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
     paint()
     pump_all()
     if preselected:
@@ -430,6 +554,8 @@ def main(argv=None):
     for name in ("stdout", "stderr"):  # --windowed builds have no console: streams are None
         if getattr(sys, name) is None:
             setattr(sys, name, open(os.devnull, "w"))
+    if sys.stdin is None:
+        sys.stdin = open(os.devnull)
     if argv and argv[0] == "--convert":
         import w2s_convert
         return w2s_convert.main(argv[1:])

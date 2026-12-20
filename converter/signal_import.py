@@ -80,9 +80,21 @@ PAGE_JS = r"""
       const p = await this.build();
       const packId = await window.Events.uploadStickerPack(p.manifest, p.images);
       if (typeof packId !== "string" || !packId) throw new Error("upload returned no pack id");
-      let installed = false;
-      try { if (window.Events.installStickerPack) { await window.Events.installStickerPack(packId, p.key); installed = true; } } catch (e) {}
-      return { packId, key: p.key, installed };
+      return { packId, key: p.key, installed: await this.install(packId, p.key) };
+    },
+    // Events.installStickerPack only STARTS the download+install and returns at once, so wait until the pack's status
+    // is "installed" (closing Signal earlier would cancel it).
+    async install(packId, key) {
+      try {
+        if (!(window.Events && window.Events.installStickerPack)) return false;
+        await window.Events.installStickerPack(packId, key);
+        for (let i = 0; i < 180; i++) {
+          const pack = window.reduxStore && window.reduxStore.getState().stickers.packs[packId];
+          if (pack && pack.status === "installed") return true;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      } catch (e) {}
+      return false;
     },
   };
   return "ready";
@@ -130,6 +142,46 @@ def signal_running():
                 return True
     except Exception:
         return False
+    return False
+
+
+def _main_pids():
+    """PIDs of Signal's main (non-helper) processes. Linux only; Windows uses taskkill by image name."""
+    out = []
+    for p in Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            exe = os.readlink(p / "exe")
+            args = (p / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if os.path.basename(exe) in ("signal-desktop", "Signal") and not any(a.startswith(b"--type=") for a in args):
+            out.append(int(p.name))
+    return out
+
+
+def quit_signal(timeout=40, pids=None):
+    """Ask a running Signal Desktop to quit. Linux: SIGTERM to the main process (Signal exits at once, without its own
+    shutdown routine; measured: return code -15; SQLite commits are durable so nothing committed is lost).
+    Windows: taskkill without /F (a window close request, which may only hide Signal in the tray).
+    Returns True once no Signal process is left; False if it ignored the request (e.g. it only hid to the tray)."""
+    import signal as sig
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/IM", "Signal.exe"], capture_output=True, timeout=30,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    else:
+        for pid in (_main_pids() if pids is None else pids):
+            try:
+                os.kill(pid, sig.SIGTERM)
+            except OSError:
+                pass
+    end = time.time() + timeout
+    while time.time() < end:
+        if not signal_running():
+            time.sleep(1.5)  # let the single-instance lock go
+            return True
+        time.sleep(0.5)
     return False
 
 
@@ -188,17 +240,27 @@ class Cdp:
     def __init__(self, ws_url):
         import websocket  # websocket-client; imported lazily so the converter needs no extra package
         # suppress_origin: Chromium rejects DevTools sockets that carry an Origin header it was not told to allow.
-        self.ws = websocket.create_connection(ws_url, suppress_origin=True, timeout=60)
+        self.ws = websocket.create_connection(ws_url, suppress_origin=True, timeout=5)
+        self._timeout_exc = websocket.WebSocketTimeoutException
         self.n = 0
         self.contexts = []  # Runtime.executionContextCreated payloads
         self.ctx = None  # id of Signal's app context
 
-    def call(self, method, params=None):
+    def call(self, method, params=None, timeout=60):
+        """Send one command and wait for its answer for at most `timeout` seconds (the socket itself polls every 5 s,
+        so a long-running Runtime.evaluate, like the upload, is not cut short)."""
         self.n += 1
         mid = self.n
         self.ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+        end = time.time() + timeout
         while True:
-            msg = json.loads(self.ws.recv())
+            try:
+                raw = self.ws.recv()
+            except self._timeout_exc:
+                if time.time() > end:
+                    raise SignalError(f"Signal no respondió a tiempo ({method}).")
+                continue
+            msg = json.loads(raw)
             if msg.get("method") == "Runtime.executionContextCreated":
                 self.contexts.append(msg["params"]["context"])
             if msg.get("id") == mid:
@@ -217,11 +279,11 @@ class Cdp:
                 return True
         return False
 
-    def eval(self, expr, await_promise=True):
-        params = {"expression": expr, "awaitPromise": await_promise, "returnByValue": True, "timeout": 600000}
+    def eval(self, expr, await_promise=True, timeout=60):
+        params = {"expression": expr, "awaitPromise": await_promise, "returnByValue": True, "timeout": int(timeout * 1000)}
         if self.ctx is not None:
             params["contextId"] = self.ctx
-        r = self.call("Runtime.evaluate", params)
+        r = self.call("Runtime.evaluate", params, timeout=timeout + 15)
         if "exceptionDetails" in r:
             d = r["exceptionDetails"]
             text = (d.get("exception") or {}).get("description") or d.get("text") or "error"
@@ -276,7 +338,7 @@ def push_pack(cdp, title, author, items, cover=0, log=print):
 
 
 def upload_pack(out_dir, exe=None, title=None, author=None, confirm=None, log=print, user_data_dir=None,
-                reopen=True, dry_run=False):
+                reopen=True, dry_run=False, close_running=False):
     """Start Signal in debug mode, upload the pack, close the debug instance and (optionally) reopen Signal.
 
     confirm(title, author, items) -> bool is called right before the irreversible upload.
@@ -288,7 +350,11 @@ def upload_pack(out_dir, exe=None, title=None, author=None, confirm=None, log=pr
     if not exe:
         raise SignalError("No encuentro Signal Desktop. Instálalo (signal.org/download) y vincúlalo con tu móvil.")
     if user_data_dir is None and signal_running():
-        raise SignalError("Signal está abierto. Ciérralo del todo (también el icono de la bandeja) y reintenta.")
+        if not close_running:
+            raise SignalError("Signal está abierto. Ciérralo del todo (también el icono de la bandeja) y reintenta.")
+        log("Cerrando Signal…")
+        if not quit_signal():
+            raise SignalError("No he podido cerrar Signal solo (quizá se quedó en la bandeja). Ciérralo desde el icono de la bandeja y reintenta.")
     port = free_port()
     log("Abriendo Signal en modo depuración (solo local)…")
     proc = launch_signal(exe, port, user_data_dir)
@@ -297,12 +363,12 @@ def upload_pack(out_dir, exe=None, title=None, author=None, confirm=None, log=pr
         cdp = Cdp(wait_for_main_page(port, proc))
         push_pack(cdp, title, author, items, log=log)
         if dry_run:
-            built = cdp.eval("window.__w2s.build().then(p=>({n:p.images.length,k:p.key.length}))")
+            built = cdp.eval("window.__w2s.build().then(p=>({n:p.images.length,k:p.key.length}))", timeout=300)
             return {"dry_run": True, "stickers": built["n"], "keylen": built["k"]}
         if confirm and not confirm(title, author, items):
             raise SignalError("Subida cancelada.")
         log("Subiendo a Signal…")
-        res = cdp.eval("window.__w2s.upload()")
+        res = cdp.eval("window.__w2s.upload()", timeout=1500)
         link = LINK.format(pack_id=res["packId"], key=res["key"])
         log("Subido: " + link)
         return {"link": link, "pack_id": res["packId"], "key": res["key"], "installed": res["installed"]}
@@ -328,12 +394,57 @@ def upload_pack(out_dir, exe=None, title=None, author=None, confirm=None, log=pr
                 pass
 
 
+def install_pack(pack_id, key, exe=None, log=print, close_running=False):
+    """Install an already uploaded pack into the user's Signal (same start/close/reopen cycle as upload_pack)."""
+    exe = exe or find_signal()
+    if not exe:
+        raise SignalError("No encuentro Signal Desktop.")
+    if signal_running():
+        if not close_running:
+            raise SignalError("Signal está abierto. Ciérralo del todo y reintenta.")
+        if not quit_signal():
+            raise SignalError("No he podido cerrar Signal solo. Ciérralo desde el icono de la bandeja y reintenta.")
+    port = free_port()
+    proc = launch_signal(exe, port)
+    cdp = None
+    try:
+        cdp = Cdp(wait_for_main_page(port, proc))
+        for _ in range(120):
+            if cdp.use_app_context():
+                break
+            time.sleep(0.5)
+        cdp.eval(PAGE_JS, await_promise=False)
+        for _ in range(120):
+            if cdp.eval("window.__w2s.canUpload()", await_promise=False):
+                break
+            time.sleep(0.5)
+        log("Instalando el pack en Signal…")
+        return bool(cdp.eval(f"window.__w2s.install({json.dumps(pack_id)}, {json.dumps(key)})", timeout=180))
+    finally:
+        if cdp:
+            try:
+                cdp.call("Browser.close")
+            except Exception:
+                pass
+            cdp.close()
+        try:
+            proc.wait(timeout=20)
+        except Exception:
+            proc.terminate()
+        try:
+            reopen_signal(exe)
+        except OSError:
+            pass
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(description="Upload a converted pack by driving Signal Desktop (close Signal first).")
-    ap.add_argument("outdir", help="folder made by w2s_convert.py (manifest.json + NNN.png)")
+    ap.add_argument("outdir", help="folder made by w2s_convert.py (manifest.json + NNN.png), or --install PACK_ID PACK_KEY")
+    ap.add_argument("--install", nargs=2, metavar=("PACK_ID", "PACK_KEY"), help="install an already uploaded pack instead of uploading")
     ap.add_argument("--dry-run", action="store_true", help="fill and encrypt everything but do not upload")
     ap.add_argument("--yes", action="store_true", help="skip the confirmation question")
+    ap.add_argument("--close-signal", action="store_true", help="quit a running Signal Desktop first (it is reopened afterwards)")
     ap.add_argument("--signal", help="path to the Signal executable")
     ap.add_argument("--user-data-dir", help="use a separate Signal profile (testing)")
     a = ap.parse_args(argv)
@@ -342,12 +453,29 @@ def main(argv=None):
         print(f"\nPack «{title}» de {author}: {len(items)} stickers")
         print(" ".join(e for _, e in items))
         print("Un pack subido NO se puede editar ni borrar.")
-        return a.yes or input("¿Subir ahora? [s/N] ").strip().lower() in ("s", "si", "sí", "y", "yes")
+        if a.yes:
+            return True
+        try:
+            return input("¿Subir ahora? [s/N] ").strip().lower() in ("s", "si", "sí", "y", "yes")
+        except (EOFError, RuntimeError):  # no console (windowed build): never upload without an explicit yes
+            return False
 
+    if a.install:
+        try:
+            ok = install_pack(a.install[0], a.install[1], exe=a.signal, close_running=a.close_signal)
+        except SignalError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        print("installed" if ok else "NOT installed (status never reached 'installed')")
+        return 0 if ok else 1
     try:
-        r = upload_pack(a.outdir, exe=a.signal, confirm=confirm, user_data_dir=a.user_data_dir, dry_run=a.dry_run)
+        r = upload_pack(a.outdir, exe=a.signal, confirm=confirm, user_data_dir=a.user_data_dir, dry_run=a.dry_run,
+                        close_running=a.close_signal)
     except SignalError as e:
         print(f"error: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:
+        print(f"error: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     print(json.dumps(r, ensure_ascii=False))
     return 0

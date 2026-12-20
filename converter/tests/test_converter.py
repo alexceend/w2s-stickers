@@ -406,6 +406,14 @@ def test_apply_emojis_keeps_source_emojis():
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
+
+def test_invalid_default_emoji_falls_back(pack, tmp_path):
+    """A typo like "hola" in the default-emoji field must never reach manifest.json (Signal rejects non-emoji)."""
+    root, *_ = pack
+    for i, bad in enumerate(("hola", "", "ab", None)):
+        m, _r, _f = c.convert_pack(root, tmp_path / f"o{i}", default_emoji=bad)
+        assert m["stickers"] and all(c.is_single_emoji(s["emoji"]) for s in m["stickers"]), (bad, m["stickers"])
+
 if __name__ == "__main__":
     import inspect
     import tempfile
