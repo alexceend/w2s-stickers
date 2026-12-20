@@ -190,6 +190,8 @@ class Cdp:
         # suppress_origin: Chromium rejects DevTools sockets that carry an Origin header it was not told to allow.
         self.ws = websocket.create_connection(ws_url, suppress_origin=True, timeout=60)
         self.n = 0
+        self.contexts = []  # Runtime.executionContextCreated payloads
+        self.ctx = None  # id of Signal's app context
 
     def call(self, method, params=None):
         self.n += 1
@@ -197,14 +199,29 @@ class Cdp:
         self.ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
         while True:
             msg = json.loads(self.ws.recv())
+            if msg.get("method") == "Runtime.executionContextCreated":
+                self.contexts.append(msg["params"]["context"])
             if msg.get("id") == mid:
                 if "error" in msg:
                     raise SignalError(f"{method}: {msg['error'].get('message')}")
                 return msg.get("result", {})
 
+    def use_app_context(self):
+        """Signal's own code (window.Events, ...) lives in Electron's isolated preload world, not in the page's main
+        world, so evaluate there. Returns True if that context exists."""
+        self.contexts.clear()
+        self.call("Runtime.enable")  # replays every existing context as events before it answers
+        for c in self.contexts:
+            if c.get("name") == "Electron Isolated Context" and (c.get("auxData") or {}).get("isDefault") is False:
+                self.ctx = c["id"]
+                return True
+        return False
+
     def eval(self, expr, await_promise=True):
-        r = self.call("Runtime.evaluate", {"expression": expr, "awaitPromise": await_promise, "returnByValue": True,
-                                            "timeout": 600000})
+        params = {"expression": expr, "awaitPromise": await_promise, "returnByValue": True, "timeout": 600000}
+        if self.ctx is not None:
+            params["contextId"] = self.ctx
+        r = self.call("Runtime.evaluate", params)
         if "exceptionDetails" in r:
             d = r["exceptionDetails"]
             text = (d.get("exception") or {}).get("description") or d.get("text") or "error"
@@ -238,6 +255,12 @@ def load_pack(out_dir):
 
 
 def push_pack(cdp, title, author, items, cover=0, log=print):
+    for _ in range(120):  # the isolated world appears once the window has loaded
+        if cdp.use_app_context():
+            break
+        time.sleep(0.5)
+    else:
+        raise SignalError("No encuentro el contexto de la aplicación de Signal (¿versión nueva de Signal?).")
     if cdp.eval(PAGE_JS, await_promise=False) != "ready":
         raise SignalError("No pude preparar la ventana de Signal.")
     for _ in range(120):  # Signal needs a few seconds after the window appears to finish loading
