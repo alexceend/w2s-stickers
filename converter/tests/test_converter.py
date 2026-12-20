@@ -414,6 +414,32 @@ def test_invalid_default_emoji_falls_back(pack, tmp_path):
         m, _r, _f = c.convert_pack(root, tmp_path / f"o{i}", default_emoji=bad)
         assert m["stickers"] and all(c.is_single_emoji(s["emoji"]) for s in m["stickers"]), (bad, m["stickers"])
 
+
+def _busy_animation(n=60, dur=40):
+    """512 px, 25 fps, many coloured blobs per frame: far too big at full size, but easily small enough at 8+ fps."""
+    import io, random
+    from PIL import Image, ImageDraw
+    rnd = random.Random(7)
+    fr = []
+    for _ in range(n):
+        im = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        for _ in range(400):
+            x, y, r = rnd.randrange(512), rnd.randrange(512), rnd.randrange(5, 30)
+            d.ellipse((x, y, x + r, y + r), fill=(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256), 255))
+        fr.append(im)
+    buf = io.BytesIO()
+    fr[0].save(buf, "WEBP", save_all=True, append_images=fr[1:], duration=dur, loop=0, lossless=True)
+    return buf.getvalue()
+
+
+def test_smooth_framerate_is_never_traded_for_size_when_it_fits():
+    """Regression: bisecting one list that mixed the >=8 fps and the low-fps tiers ended in the low tier
+    and produced 2-5 fps stickers although smooth candidates fit."""
+    png, info = c.convert_sticker(_busy_animation())
+    assert info["animated"] and info["bytes"] <= c.MAX_BYTES, info
+    assert info["fps"] >= c.MIN_SMOOTH_FPS, info
+
 if __name__ == "__main__":
     import inspect
     import tempfile
