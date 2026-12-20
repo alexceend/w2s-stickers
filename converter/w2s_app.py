@@ -152,7 +152,7 @@ GUIDE = {
          "Marca «Auto-capture», abre el selector de stickers (favoritos, recientes o un pack) o un chat y haz scroll: "
          "verás aparecer las miniaturas. Escribe nombre del pack y autor y pulsa «Export ZIP»; se guarda en Descargas.", ""),
         ("3  Conviértelos", "s"),
-        ("Ve a la pestaña «Convertir», elige ese ZIP y pulsa «Convertir». Al terminar se abre una carpeta con los "
+        ("Ve a «Convertir» (barra lateral), elige ese ZIP y pulsa «Convertir». Al terminar se abre una carpeta con los "
          "PNG listos para Signal.", ""),
         ("4  Súbelos a Signal", "s"),
         ("Pulsa «Subir a Signal» (aparece al terminar la conversión). La app abre Signal en modo local, sube el pack con "
@@ -168,7 +168,7 @@ GUIDE = {
          "Tick “Auto-capture”, open the sticker picker (favorites, recents or a pack) or a chat and scroll: "
          "thumbnails appear. Enter a pack name and author, then click “Export ZIP”; it is saved to Downloads.", ""),
         ("3  Convert them", "s"),
-        ("Go to the “Convert” tab, pick that ZIP and click “Convert”. A folder with Signal-ready PNGs opens.", ""),
+        ("Go to “Convert” (left sidebar), pick that ZIP and click “Convert”. A folder with Signal-ready PNGs opens.", ""),
         ("4  Upload to Signal", "s"),
         ("Click “Upload to Signal” (it appears when the conversion ends). The app opens Signal in local mode, uploads the "
          "pack with the emojis already set and gives you the link. If Signal is open, the app quits and reopens it for you. Packs cannot be edited "
@@ -216,9 +216,12 @@ def make_round_button():
     import tkinter.font as tkfont
 
     class RoundButton(tk.Canvas):
-        def __init__(self, parent, text, command=None, colors=None, kind="normal", circle=False, font=None):
+        _cache = {}
+
+        def __init__(self, parent, text, command=None, colors=None, kind="normal", circle=False, font=None, bgkey="base"):
             super().__init__(parent, highlightthickness=0, bd=0, cursor="hand2")
             self._text, self._cmd, self._colors, self.kind = text, command, colors, kind
+            self._bgkey, self.selected, self._img = bgkey, False, None
             self._state, self._hover, self._down, self._circle = "normal", False, False, circle
             self._font = tkfont.Font(font=font) if font else tkfont.Font(family="DejaVu Sans", size=10, weight="bold")
             self.bind("<Enter>", lambda e: self._set(hover=True))
@@ -229,9 +232,31 @@ def make_round_button():
             self._fit()
 
         def _fit(self):
-            h = 38
-            w = h if self._circle else self._font.measure(self._text) + 44
+            h = 40 if self.kind == "nav" else 38
+            w = 10 if self.kind == "nav" else (h if self._circle else self._font.measure(self._text) + 44)
             super().configure(width=w, height=h)
+
+        def set_selected(self, value):
+            self.selected = value
+            self.redraw()
+
+        def _pill(self, w, h, fill, bg):
+            """Antialiased pill as an image (Tk's own ovals are jagged on X11); None if Pillow is unavailable."""
+            key = (w, h, fill, bg)
+            if key not in self._cache:
+                try:
+                    import base64
+                    from PIL import Image, ImageDraw
+                    k = 4
+                    im = Image.new("RGB", (w * k, h * k), bg)
+                    ImageDraw.Draw(im).rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=h * k // 2, fill=fill)
+                    im = im.resize((w, h), Image.LANCZOS)
+                    buf = io.BytesIO()
+                    im.save(buf, "PNG")
+                    self._cache[key] = tk.PhotoImage(master=self, data=base64.b64encode(buf.getvalue()))
+                except Exception:
+                    self._cache[key] = None
+            return self._cache[key]
 
         def _set(self, hover=None, down=None):
             if hover is not None:
@@ -268,8 +293,13 @@ def make_round_button():
             if w < 4:
                 return
             self.delete("all")
-            super().configure(bg=c["base"])
-            if self.kind == "accent":
+            bg = c[self._bgkey]
+            super().configure(bg=bg)
+            if self.kind == "nav":
+                fill, fg = (c["accent"], c["on_accent"]) if self.selected else (bg, c["text"])
+                if self._hover and not self.selected:
+                    fill = c["s0"]
+            elif self.kind == "accent":
                 fill, fg = c["accent"], c["on_accent"]
                 if self._hover:
                     fill = _mix(fill, "#ffffff", 0.18)
@@ -283,11 +313,17 @@ def make_round_button():
                     fill = _mix(c["s1"], "#000000", 0.15)
             if self._state != "normal":
                 fill, fg = c["s1"] if self.kind == "accent" else c["mantle"], c["sub"]
-            # true pill: a half-circle at each end plus a rectangle between them
-            self.create_oval(0, 0, h - 1, h - 1, fill=fill, outline=fill)
-            self.create_oval(w - h, 0, w - 1, h - 1, fill=fill, outline=fill)
-            self.create_rectangle(h / 2, 0, w - h / 2, h - 1, fill=fill, outline=fill)
-            self.create_text(w / 2, h / 2, text=self._text, fill=fg, font=self._font)
+            self._img = self._pill(w, h, fill, bg)
+            if self._img is not None:
+                self.create_image(0, 0, anchor="nw", image=self._img)
+            else:  # true pill: a half-circle at each end plus a rectangle between them
+                self.create_oval(0, 0, h - 1, h - 1, fill=fill, outline=fill)
+                self.create_oval(w - h, 0, w - 1, h - 1, fill=fill, outline=fill)
+                self.create_rectangle(h / 2, 0, w - h / 2, h - 1, fill=fill, outline=fill)
+            if self.kind == "nav":
+                self.create_text(h * 0.55, h / 2, text=self._text, fill=fg, font=self._font, anchor="w")
+            else:
+                self.create_text(w / 2, h / 2, text=self._text, fill=fg, font=self._font)
 
     return RoundButton
 
@@ -298,8 +334,8 @@ def gui(preselected=None):
 
     root = tk.Tk()
     root.title(tr("title"))
-    root.geometry("720x680")
-    root.minsize(460, 480)
+    root.geometry("900x680")
+    root.minsize(720, 480)
     st = ttk.Style(root)
     try:
         st.theme_use("clam")  # the only built-in theme that honors custom colors on every OS
@@ -308,9 +344,9 @@ def gui(preselected=None):
     FONT = ("Segoe UI" if sys.platform == "win32" else "DejaVu Sans", 10)
     RoundButton = make_round_button()
 
-    def rbtn(parent, text, command=None, kind="normal", circle=False):
+    def rbtn(parent, text, command=None, kind="normal", circle=False, bgkey="base"):
         b = RoundButton(parent, text, command, colors=lambda: PALETTES[state["theme"]], kind=kind, circle=circle,
-                        font=(FONT[0], 11 if kind == "accent" else 10, "bold"))
+                        font=(FONT[0], 11 if kind in ("accent", "nav") else 10, "bold"), bgkey=bgkey)
         plain.append((b, "btn"))
         return b
 
@@ -345,6 +381,12 @@ def gui(preselected=None):
             if kind == "btn":
                 w.redraw()
                 continue
+            if kind == "side":
+                w.configure(bg=c["mantle"])
+                continue
+            if kind in ("stitle", "ssub"):
+                w.configure(bg=c["mantle"], fg=c["accent"] if kind == "stitle" else c["sub"])
+                continue
             w.configure(bg=c["mantle"], fg=c["text"], insertbackground=c["text"], selectbackground=c["accent"],
                         selectforeground=c["on_accent"], highlightbackground=c["s1"], highlightcolor=c["accent"])
             if kind == "guide":
@@ -357,22 +399,48 @@ def gui(preselected=None):
 
     def text_widget(parent, kind, **kw):
         w = tk.Text(parent, relief="flat", borderwidth=0, highlightthickness=1, wrap="word", font=FONT,
-                    padx=12, pady=10, **kw)
+                    padx=12, pady=10, width=10, **kw)  # width=10: the real width comes from the layout (1/6 : 5/6 grid)
         plain.append((w, kind))
         return w
 
-    head = ttk.Frame(root)
-    head.pack(fill="x", padx=16, pady=(14, 0))
-    ttk.Label(head, text="W2S Stickers", style="Title.TLabel").pack(side="left")
-    ttk.Label(head, text="  " + tr("subtitle"), style="Sub.TLabel").pack(side="left", pady=(8, 0))
-    rbtn(head, "◐", lambda: (state.update(theme="latte" if state["theme"] == "mocha" else "mocha"), paint()),
-         circle=True).pack(side="right")
+    # left sidebar (1/6, darker) with the two sections, content on the right (5/6)
+    root.columnconfigure(0, weight=1, uniform="cols")
+    root.columnconfigure(1, weight=5, uniform="cols")
+    root.rowconfigure(0, weight=1)
+    side = tk.Frame(root, bd=0, highlightthickness=0)
+    side.grid(row=0, column=0, sticky="nsew")
+    plain.append((side, "side"))
+    main = ttk.Frame(root)
+    main.grid(row=0, column=1, sticky="nsew", padx=22, pady=18)
+    main.rowconfigure(0, weight=1)
+    main.columnconfigure(0, weight=1)
 
-    nb = ttk.Notebook(root)
-    nb.pack(fill="both", expand=True, padx=16, pady=12)
-    tab_guide, tab_conv = ttk.Frame(nb), ttk.Frame(nb)
-    nb.add(tab_guide, text=tr("tab_guide"))
-    nb.add(tab_conv, text=tr("tab_conv"))
+    stitle = tk.Label(side, text="W2S\nStickers", font=(FONT[0], 17, "bold"), anchor="w", justify="left")
+    stitle.pack(fill="x", padx=18, pady=(22, 2))
+    ssub = tk.Label(side, text=tr("subtitle"), font=(FONT[0], 9), anchor="w", justify="left")
+    ssub.pack(fill="x", padx=18, pady=(0, 18))
+    side.bind("<Configure>", lambda e: ssub.configure(wraplength=max(60, e.width - 36)))
+    plain.extend([(stitle, "stitle"), (ssub, "ssub")])
+
+    tabs = {}
+    navs = {}
+
+    def show(name):
+        tabs[name].tkraise()
+        for k, b in navs.items():
+            b.set_selected(k == name)
+
+    navs["guide"] = rbtn(side, tr("tab_guide"), lambda: show("guide"), kind="nav", bgkey="mantle")
+    navs["conv"] = rbtn(side, tr("tab_conv"), lambda: show("conv"), kind="nav", bgkey="mantle")
+    for b in navs.values():
+        b.pack(fill="x", padx=12, pady=3)
+    rbtn(side, "◐", lambda: (state.update(theme="latte" if state["theme"] == "mocha" else "mocha"), paint()),
+         circle=True, bgkey="mantle").pack(side="bottom", pady=16)
+
+    tab_guide, tab_conv = ttk.Frame(main), ttk.Frame(main)
+    tabs["guide"], tabs["conv"] = tab_guide, tab_conv
+    for f in tabs.values():
+        f.grid(row=0, column=0, sticky="nsew")
 
     # ---- guide tab
     gbox = ttk.Frame(tab_guide)
@@ -385,7 +453,7 @@ def gui(preselected=None):
     for line, tag in GUIDE[ES]:
         gt.insert("end", line + "\n", tag)
     gt.configure(state="disabled")
-    rbtn(tab_guide, tr("to_conv"), lambda: nb.select(tab_conv), kind="accent").pack(anchor="e")
+    rbtn(tab_guide, tr("to_conv"), lambda: show("conv"), kind="accent").pack(anchor="e")
 
     # ---- convert tab
     zip_var, title_var, author_var, emoji_var, out_var = (tk.StringVar() for _ in range(5))
@@ -540,11 +608,12 @@ def gui(preselected=None):
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", on_close)
+    show("guide")
     paint()
     pump_all()
     if preselected:
         set_zip(preselected)
-        nb.select(tab_conv)
+        show("conv")
     root.mainloop()
 
 

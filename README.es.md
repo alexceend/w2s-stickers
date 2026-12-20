@@ -28,7 +28,7 @@ Arrastra `w2s-stickers.xpi` a una ventana de Firefox y pulsa **Añadir**.
 3. Escribe el nombre del pack y el autor, y pulsa **Export ZIP**. Se guarda `nombre-autor-w2s-stickers.zip` en Descargas.
 
 ### 4. Conviértelos
-1. Abre `W2S-Stickers/w2s-stickers` (doble clic). La ventana tiene una pestaña **Guía** con estos mismos pasos.
+1. Abre `W2S-Stickers/w2s-stickers` (doble clic). La ventana tiene una barra lateral con una sección **Guía** con estos mismos pasos.
 2. En **Convertir**, pulsa **Elegir ZIP…**, selecciona el ZIP del paso anterior y pulsa **Convertir**.
 3. Al terminar se abre una carpeta con los stickers listos (`001.png`, `002.png`…) y un `PASOS-SIGNAL.txt`.
 
