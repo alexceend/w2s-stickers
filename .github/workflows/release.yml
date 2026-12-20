@@ -89,7 +89,7 @@ jobs:
             echo "::warning::AMO_JWT_ISSUER / AMO_JWT_SECRET not set: the add-on will NOT be signed (not installable in release Firefox)."
             exit 0
           fi
-          npx --yes web-ext@10 sign --channel unlisted --source-dir extension --artifacts-dir dist-signed \
+          npx --yes web-ext@10 sign --channel unlisted --source-dir extension --artifacts-dir dist-signed --approval-timeout 3600000 \
             --ignore-files "test" "test/**" "README.md"
           cp dist-signed/*.xpi w2s-stickers.xpi
       - uses: actions/upload-artifact@v4

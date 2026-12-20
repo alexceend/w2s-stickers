@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "W2S Sticker Capture",
   "version": "0.1.0",
-  "description": "Capture stickers already decrypted by WhatsApp Web and export them as a ZIP for w2s-stickers converter.",
+  "description": "Capture the stickers WhatsApp Web already shows (static and animated) and export them as a ZIP to build a Signal sticker pack.",
   "browser_specific_settings": {
     "gecko": {
       "id": "w2s-stickers@alexceend.github.io",
@@ -36,11 +36,22 @@
     }
   ],
   "browser_action": {
-    "default_title": "Show/hide W2S sticker panel"
+    "default_title": "Show/hide W2S sticker panel",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
   },
   "background": {
     "scripts": [
       "background.js"
     ]
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
   }
 }
