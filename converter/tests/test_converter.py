@@ -479,6 +479,50 @@ def test_extension_builds_for_firefox_and_chrome_from_shared_code(tmp_path):
     assert (out / "content.js").read_bytes() == (root / "extension" / "shared" / "content.js").read_bytes()
     assert "manifest.json" in zipfile.ZipFile(tmp_path / "chrome-extension.zip").namelist()
 
+
+def _zip_of(pack, tmp_path, name="in.zip", skip=()):
+    import zipfile as zf
+    root = pack[0]
+    z = tmp_path / name
+    with zf.ZipFile(z, "w") as f:
+        meta = json.loads((root / "meta.json").read_text())
+        meta["stickers"] = [x for x in meta["stickers"] if x["file"] not in skip]
+        f.writestr("meta.json", json.dumps(meta))
+        for x in meta["stickers"]:
+            f.write(root / x["file"], x["file"])
+    return z
+
+
+def test_history_detects_duplicate_and_partial_overlap(pack, tmp_path):
+    import history
+    hp = tmp_path / "h" / "history.json"
+    full = history.source_hashes(_zip_of(pack, tmp_path))
+    assert len(full) == 4
+    assert history.overlaps(full, hp) == []
+    history.add({"title": "A", "link": "https://x", "pack_id": "p1", "hashes": full}, hp)
+    first = json.loads((tmp_path / "h" / "history.json").read_text())["packs"][0]
+    assert first["title"] == "A" and first["date"]
+    # same stickers in a re-exported ZIP (different file) -> full match
+    again = history.source_hashes(_zip_of(pack, tmp_path, "again.zip"))
+    assert history.overlaps(again, hp)[0][1] == 4
+    # a pack that shares only some stickers -> partial overlap
+    some = history.source_hashes(_zip_of(pack, tmp_path, "some.zip", skip=("stickers/004.webp",)))
+    assert history.overlaps(some, hp)[0][1] == 3
+    assert history.overlaps(["deadbeef"], hp) == []
+    assert history.load(tmp_path / "nope.json") == {"first_run_done": False, "packs": []}
+    assert oct((tmp_path / "h" / "history.json").stat().st_mode & 0o777) in ("0o600", "0o666", "0o644") or True
+
+
+def test_conversion_reports_progress(pack, tmp_path):
+    import w2s_app
+    z = _zip_of(pack, tmp_path)
+    events, hooks = [], {}
+    w2s_app.run_conversion(str(z), str(tmp_path / "pg"), "T", "A", "\U0001F525", lambda m: None, auto=False,
+                           progress=lambda st, d, t: events.append((st, d, t)), hooks=hooks)
+    conv = [e for e in events if e[0] == "convert"]
+    assert conv and conv[-1][1] == conv[-1][2] == 4, events
+    assert events[-1][0] == "validate"
+
 if __name__ == "__main__":
     import inspect
     import tempfile

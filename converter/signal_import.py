@@ -341,8 +341,9 @@ def push_pack(cdp, title, author, items, cover=0, log=print):
 
 
 def upload_pack(out_dir, exe=None, title=None, author=None, confirm=None, log=print, user_data_dir=None,
-                reopen=True, dry_run=False, close_running=False):
-    """Start Signal in debug mode, upload the pack, close the debug instance and (optionally) reopen Signal.
+                reopen=True, dry_run=False, close_running=False, stage=None):
+    """stage(name) is called with "closing", "launching", "uploading", "reopening" (for a progress display).
+    Start Signal in debug mode, upload the pack, close the debug instance and (optionally) reopen Signal.
 
     confirm(title, author, items) -> bool is called right before the irreversible upload.
     Returns {'link', 'pack_id', 'key', 'installed'} (dry_run: {'dry_run': True, 'stickers': n} after building).
@@ -356,10 +357,14 @@ def upload_pack(out_dir, exe=None, title=None, author=None, confirm=None, log=pr
         if not close_running:
             raise SignalError("Signal está abierto. Ciérralo del todo (también el icono de la bandeja) y reintenta.")
         log("Cerrando Signal…")
+        if stage:
+            stage("closing")
         if not quit_signal():
             raise SignalError("No he podido cerrar Signal solo (quizá se quedó en la bandeja). Ciérralo desde el icono de la bandeja y reintenta.")
     port = free_port()
     log("Abriendo Signal en modo depuración (solo local)…")
+    if stage:
+        stage("launching")
     proc = launch_signal(exe, port, user_data_dir)
     cdp = None
     try:
@@ -371,6 +376,8 @@ def upload_pack(out_dir, exe=None, title=None, author=None, confirm=None, log=pr
         if confirm and not confirm(title, author, items):
             raise SignalError("Subida cancelada.")
         log("Subiendo a Signal…")
+        if stage:
+            stage("uploading")
         res = cdp.eval("window.__w2s.upload()", timeout=1500)
         link = LINK.format(pack_id=res["packId"], key=res["key"])
         log("Subido: " + link)
@@ -391,6 +398,8 @@ def upload_pack(out_dir, exe=None, title=None, author=None, confirm=None, log=pr
             except Exception:
                 proc.kill()
         if reopen and user_data_dir is None:
+            if stage:
+                stage("reopening")
             try:
                 reopen_signal(exe)
             except OSError:

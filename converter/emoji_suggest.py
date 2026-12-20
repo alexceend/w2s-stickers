@@ -47,7 +47,7 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def download(model_dir, log=print):
+def download(model_dir, log=print, progress=None):
     """Fetch the pinned model files (standard library only). Every file is checked against its SHA-256 before use."""
     import shutil
     import urllib.request
@@ -61,7 +61,16 @@ def download(model_dir, log=print):
         log(f"Descargando {f} …")
         req = urllib.request.Request(f"https://huggingface.co/{REPO}/resolve/{REVISION}/{f}", headers={"User-Agent": "w2s-stickers"})
         with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as fh:
-            shutil.copyfileobj(r, fh, 1 << 20)
+            total = int(r.headers.get("Content-Length") or 0)
+            got = 0
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                fh.write(chunk)
+                got += len(chunk)
+                if progress:
+                    progress(f, got, total)
         if _sha256(tmp) != SHA256[f]:
             tmp.unlink()
             raise RuntimeError(f"{f}: SHA-256 does not match the pinned value; download discarded")

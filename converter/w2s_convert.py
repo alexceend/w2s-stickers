@@ -395,7 +395,8 @@ def clean_text(v, default, limit=128):
 
 
 def convert_pack(input_path, outdir, default_emoji="\U0001F600", title=None, author=None,
-                 cap=MAX_BYTES, emoji_map=None):
+                 cap=MAX_BYTES, emoji_map=None, progress=None):
+    """progress(done, total): called after each sticker is converted (for a progress bar)."""
     if not (isinstance(default_emoji, str) and is_single_emoji(default_emoji) and utf8_ok(default_emoji)):
         default_emoji = "\U0001F600"  # a typo like "hola" must never reach the manifest
     src = Source(input_path)
@@ -433,6 +434,8 @@ def convert_pack(input_path, outdir, default_emoji="\U0001F600", title=None, aut
                     results.append(f.result())
                 except BrokenProcessPool:
                     results.append(None)  # a worker died (e.g. OOM): the whole pool broke, retry below
+                if progress:
+                    progress(len(results), len(todo))
         for i, r in enumerate(results):
             if r is None:  # isolated retry: only a sticker that kills its own worker is lost
                 try:
@@ -442,7 +445,12 @@ def convert_pack(input_path, outdir, default_emoji="\U0001F600", title=None, aut
                     results[i] = ("err", "worker process died (out of memory?)")
         results = iter(results)
     else:
-        results = iter([_job(t) for t in todo])
+        done = []
+        for t in todo:
+            done.append(_job(t))
+            if progress:
+                progress(len(done), len(todo))
+        results = iter(done)
     for pos, e, name, raw, err in jobs:
         if err is None:
             res = next(results)

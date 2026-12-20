@@ -30,19 +30,17 @@ PASO 2 - Captura tus stickers desde WhatsApp Web
   4. Escribe el nombre del pack y el autor, y pulsa "Export ZIP".
      Se guarda un archivo  nombre-autor-w2s-stickers.zip  en Descargas.
 
-PASO 3 - Conviértelos para Signal
+PASO 3 - Convierte y sube (todo en la app)
   1. Abre la carpeta  W2S-Stickers  y ejecuta  w2s-stickers  (w2s-stickers.exe en Windows).
      Windows puede avisar "Windows protegió su PC": pulsa "Más información" y luego
      "Ejecutar de todos modos" (la aplicación no está firmada digitalmente).
-  2. Pulsa "Elegir ZIP" y selecciona el ZIP del paso 2. Pulsa "Convertir".
-  3. Al terminar se abre una carpeta con los stickers listos (001.png, 002.png...).
-
-PASO 4 - Súbelos a Signal (automático)
-  1. En la app, tras convertir, pulsa "Subir a Signal". Revisa el pack y acepta: la app abre Signal
-     en modo local, sube el pack con los emojis ya puestos, copia el enlace al portapapeles y
-     vuelve a abrir Signal (si estaba abierto lo cierra ella; guarda antes lo que estés escribiendo). No hay que arrastrar nada ni elegir emojis.
-  2. Los packs NO se pueden editar ni borrar. Prueba primero con 2 stickers y míralo en el móvil.
-  (La primera vez la app descarga un modelo pequeño de IA, ~155 MB, para elegir los emojis.)
+  2. En "Convertir": "Elegir ZIP" (el del paso 2) y "Convertir y subir". La app ajusta los stickers a
+     lo que admite Signal y elige un emoji para cada uno (la primera vez descarga un modelo pequeño
+     de IA, ~155 MB, que funciona en tu equipo).
+  3. Revisa el pack (miniaturas animadas; pulsa un emoji para cambiarlo) y pulsa "Subir a Signal".
+     Si Signal está abierto la app lo cierra (guarda antes lo que estés escribiendo), sube el pack,
+     lo instala, vuelve a abrir Signal y te da el enlace (también queda copiado).
+  4. Los packs NO se pueden editar ni borrar. "Historial" te avisa si repites los mismos stickers.
   Alternativa manual: Signal Desktop > Archivo > Crear/subir pack de stickers (Alt si no ves el menú).
 
 Notas

@@ -16,6 +16,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 ES = (locale.getlocale()[0] or os.environ.get("LANG", "")).lower().startswith("es")
@@ -78,7 +79,7 @@ def unique_dir(base):
     return p
 
 
-def auto_emojis(out, default, log=print):
+def auto_emojis(out, default, log=print, progress=None):
     """Suggest one emoji per sticker with the small local CLIP model; keep emojis that came with the source pack.
     Downloads the model (~155 MB, SHA-256 checked) the first time. Never fails the conversion: on any problem the
     stickers simply keep the default emoji."""
@@ -87,25 +88,36 @@ def auto_emojis(out, default, log=print):
         mdir = es.default_model_dir()
         if any(not (mdir / f).exists() or es._sha256(mdir / f) != es.SHA256[f] for f in es.FILES):  # missing OR corrupt
             log("Descargando el modelo de emojis (una sola vez, ~155 MB)…" if ES else "Downloading the emoji model (once, ~155 MB)…")
-            es.download(mdir, log=lambda m: None)
+            es.download(mdir, log=lambda m: None, progress=(lambda f, got, tot: progress("model", got, tot)) if progress else None)
         log("Eligiendo un emoji para cada sticker…" if ES else "Picking an emoji for each sticker…")
+        if progress:
+            progress("emoji", 0, 0)
         res = es.suggest(out, mdir)
         n = es.apply_to_manifest(out, res, only_if=default)
         log(f"{n} emojis" + (" asignados" if ES else " assigned"))
+        return res
     except (Exception, SystemExit) as e:  # SystemExit: emoji_suggest.load() reports a bad/missing model that way
         log(("No pude elegir emojis solos (se usa el emoji por defecto): " if ES else "Could not pick emojis automatically (using the default): ") + str(e)[:160])
+    return {}
 
 
-def run_conversion(zip_path, out_dir, title, author, emoji, log=print, auto=True):
-    """Convert + validate + write the next-steps file. Returns (converted, failed, problems, out_dir)."""
+def run_conversion(zip_path, out_dir, title, author, emoji, log=print, auto=True, progress=None, hooks=None):
+    """Convert + validate + write the next-steps file. Returns (converted, failed, problems, out_dir).
+    progress(stage, done, total) reports "convert" / "model" / "emoji" / "validate"; hooks (a dict) receives
+    "suggest": {sticker stem: [(emoji, probability) x3]} for the review screen."""
     import validate
     import w2s_convert as c
     out = unique_dir(out_dir)
     manifest, _report, failures = c.convert_pack(zip_path, out, default_emoji=emoji or "\U0001F600",
-                                                 title=title or None, author=author or None)
+                                                 title=title or None, author=author or None,
+                                                 progress=(lambda d, t: progress("convert", d, t)) if progress else None)
     if auto and manifest["stickers"]:
-        auto_emojis(out, emoji or "\U0001F600", log)
+        res = auto_emojis(out, emoji or "\U0001F600", log, progress)
+        if hooks is not None:
+            hooks["suggest"] = res
         manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    if progress:
+        progress("validate", 0, 0)
     problems = validate.validate(out)
     table = "\n".join(f"  {s['file']}  {s['emoji']}" for s in manifest["stickers"])
     (out / "PASOS-SIGNAL.txt").write_text(NEXT_STEPS[ES].format(table=table), "utf-8")
@@ -213,262 +225,229 @@ T.update({
 })
 
 
-def _mix(c1, c2, t):
-    """Blend two #rrggbb colors (t=0 -> c1, t=1 -> c2)."""
-    a, b = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (c1, c2)]
-    return "#%02x%02x%02x" % tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+T.update({
+    "slogan": ("Pasa tus stickers de WhatsApp a Signal", "Move your WhatsApp stickers to Signal"),
+    "g_title": ("Cómo funciona", "How it works"),
+    "g1": ("Instala lo necesario", "Install what you need"),
+    "g2": ("Captura tus stickers", "Capture your stickers"),
+    "g3": ("Convierte", "Convert"),
+    "g4": ("Sube a Signal", "Upload to Signal"),
+    "g2_txt": ("Abre WhatsApp Web, marca «Auto-capture» en el panel flotante, abre el selector de stickers, haz scroll y pulsa «Export ZIP».",
+               "Open WhatsApp Web, tick “Auto-capture” in the floating panel, open the sticker picker, scroll and press “Export ZIP”."),
+    "g2_btn": ("Abrir WhatsApp Web", "Open WhatsApp Web"),
+    "g3_txt": ("Elige el ZIP que exportó la extensión y pulsa «Convertir y subir». La app ajusta los stickers a lo que admite Signal y elige un emoji para cada uno.",
+               "Pick the ZIP the add-on exported and press “Convert and upload”. The app fits the stickers to Signal's limits and picks an emoji for each."),
+    "g3_btn": ("Ir a Convertir", "Go to Convert"),
+    "g4_txt": ("Revisas el pack, pulsas «Subir a Signal» y la app lo sube e instala sola (cierra y reabre Signal). Los packs no se pueden editar ni borrar.",
+               "You review the pack, press “Upload to Signal” and the app uploads and installs it (it closes and reopens Signal). Packs cannot be edited or deleted."),
+    "f_title": ("Convertir y subir", "Convert and upload"),
+    "f_zip": ("ZIP exportado por la extensión", "ZIP exported by the add-on"),
+    "f_adv": ("Opciones avanzadas", "Advanced options"),
+    "f_go": ("Convertir y subir", "Convert and upload"),
+    "f_nozip": ("Primero elige el ZIP que exportó la extensión.", "Pick the ZIP the add-on exported first."),
+    "p_convert": ("Convirtiendo los stickers…", "Converting the stickers…"),
+    "p_model": ("Descargando el modelo de emojis (una sola vez)…", "Downloading the emoji model (once)…"),
+    "p_emoji": ("Eligiendo un emoji para cada sticker…", "Picking an emoji for each sticker…"),
+    "p_validate": ("Comprobando el pack…", "Checking the pack…"),
+    "p_closing": ("Cerrando Signal…", "Closing Signal…"),
+    "p_launching": ("Abriendo Signal en modo local…", "Opening Signal in local mode…"),
+    "p_uploading": ("Subiendo e instalando el pack…", "Uploading and installing the pack…"),
+    "p_reopening": ("Volviendo a abrir Signal…", "Reopening Signal…"),
+    "p_details": ("Ver detalles", "Show details"),
+    "p_hide": ("Ocultar detalles", "Hide details"),
+    "r_title": ("Revisa tu pack", "Review your pack"),
+    "r_hint": ("Pulsa el emoji de un sticker para cambiarlo.", "Click a sticker's emoji to change it."),
+    "r_upload": ("Subir a Signal", "Upload to Signal"),
+    "r_again": ("Subir igualmente", "Upload anyway"),
+    "r_cancel": ("Cancelar", "Cancel"),
+    "r_folder": ("Abrir carpeta", "Open folder"),
+    "r_warn": ("Un pack subido no se puede editar ni borrar. Si Signal está abierto lo cierro yo y lo vuelvo a abrir: guarda antes lo que estés escribiendo.",
+               "An uploaded pack cannot be edited or deleted. If Signal is open I will close it and reopen it: finish anything you are typing first."),
+    "r_nosignal": ("No encuentro Signal Desktop, así que no puedo subirlo. Instálalo y vincúlalo con tu móvil; el pack convertido está en la carpeta.",
+                   "I cannot find Signal Desktop, so I cannot upload. Install it and link it to your phone; the converted pack is in the folder."),
+    "r_problems": ("La validación encontró problemas, no se puede subir:", "Validation found problems, it cannot be uploaded:"),
+    "r_failed": ("{n} sticker(es) no se pudieron convertir.", "{n} sticker(s) could not be converted."),
+    "r_dup": ("Ya subiste {n} de estos {m} stickers en «{title}» el {date}. Subirlos otra vez crea un pack nuevo y no se puede borrar.",
+              "You already uploaded {n} of these {m} stickers in “{title}” on {date}. Uploading again creates a new pack that cannot be deleted."),
+    "r_dup_link": ("Copiar enlace existente", "Copy existing link"),
+    "r_confirm": ("¿Subir «{title}» de {author} ({n} stickers) a Signal?\n\nNo se podrá editar ni borrar. Si Signal está abierto lo cerraré y lo abriré de nuevo.",
+                  "Upload “{title}” by {author} ({n} stickers) to Signal?\n\nIt cannot be edited or deleted. If Signal is open I will close it and open it again."),
+    "e_title": ("Emoji del sticker {n}", "Emoji for sticker {n}"),
+    "e_suggest": ("Sugerencias:", "Suggestions:"),
+    "e_custom": ("O escribe uno:", "Or type one:"),
+    "e_ok": ("Aceptar", "OK"),
+    "e_bad": ("Escribe un solo emoji.", "Type a single emoji."),
+    "d_title": ("¡Pack subido!", "Pack uploaded!"),
+    "d_installed": ("Ya está instalado en tu Signal (Ajustes → Stickers).", "It is installed in your Signal (Settings → Stickers)."),
+    "d_notinst": ("Ábrelo en Signal para instalarlo.", "Open it in Signal to install it."),
+    "d_link": ("Enlace para compartirlo", "Link to share it"),
+    "d_copy": ("Copiar enlace", "Copy link"),
+    "d_copied": ("Copiado", "Copied"),
+    "d_open": ("Abrir en Signal", "Open in Signal"),
+    "d_another": ("Hacer otro pack", "Make another pack"),
+    "h_title": ("Packs que has subido", "Packs you uploaded"),
+    "h_empty": ("Todavía no has subido ningún pack desde esta app.", "You have not uploaded any pack from this app yet."),
+    "tab_hist": ("Historial", "History"),
+    "busy_close": ("Espera a que termine antes de cerrar la ventana.", "Wait for it to finish before closing the window."),
+    "ok_btn": ("Entendido", "Got it"),
+    "err_title": ("Algo ha fallado", "Something went wrong"),
+})
 
 
-def make_round_button():
-    """Rounded (pill) button: ttk cannot round corners, so it is drawn on a Canvas. Imported lazily with tkinter."""
+def gui(preselected=None, smoke=False):
     import tkinter as tk
-    import tkinter.font as tkfont
+    from tkinter import filedialog
 
-    class RoundButton(tk.Canvas):
-        _cache = {}
-
-        def __init__(self, parent, text, command=None, colors=None, kind="normal", circle=False, font=None, bgkey="base"):
-            super().__init__(parent, highlightthickness=0, bd=0, cursor="hand2")
-            self._text, self._cmd, self._colors, self.kind = text, command, colors, kind
-            self._bgkey, self.selected, self._img = bgkey, False, None
-            self._state, self._hover, self._down, self._circle = "normal", False, False, circle
-            self._font = tkfont.Font(font=font) if font else tkfont.Font(family="DejaVu Sans", size=10, weight="bold")
-            self.bind("<Enter>", lambda e: self._set(hover=True))
-            self.bind("<Leave>", lambda e: self._set(hover=False, down=False))
-            self.bind("<ButtonPress-1>", lambda e: self._set(down=True))
-            self.bind("<ButtonRelease-1>", self._release)
-            self.bind("<Configure>", lambda e: self.redraw())
-            self._fit()
-
-        def _fit(self):
-            h = 40 if self.kind == "nav" else 38
-            w = 10 if self.kind == "nav" else (h if self._circle else self._font.measure(self._text) + 44)
-            super().configure(width=w, height=h)
-
-        def set_selected(self, value):
-            self.selected = value
-            self.redraw()
-
-        def _pill(self, w, h, fill, bg):
-            """Antialiased pill as an image (Tk's own ovals are jagged on X11); None if Pillow is unavailable."""
-            key = (w, h, fill, bg)
-            if key not in self._cache:
-                try:
-                    import base64
-                    from PIL import Image, ImageDraw
-                    k = 4
-                    im = Image.new("RGB", (w * k, h * k), bg)
-                    ImageDraw.Draw(im).rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=h * k // 2, fill=fill)
-                    im = im.resize((w, h), Image.LANCZOS)
-                    buf = io.BytesIO()
-                    im.save(buf, "PNG")
-                    self._cache[key] = tk.PhotoImage(master=self, data=base64.b64encode(buf.getvalue()))
-                except Exception:
-                    self._cache[key] = None
-            return self._cache[key]
-
-        def _set(self, hover=None, down=None):
-            if hover is not None:
-                self._hover = hover
-            if down is not None:
-                self._down = down
-            self.redraw()
-
-        def _release(self, e):
-            was = self._down
-            self._set(down=False)
-            if was and self._state == "normal" and 0 <= e.x <= self.winfo_width() and 0 <= e.y <= self.winfo_height() and self._cmd:
-                self._cmd()
-
-        def configure(self, cnf=None, **kw):
-            kw.update(cnf or {})
-            if "state" in kw:
-                self._state = kw.pop("state")
-                super().configure(cursor="hand2" if self._state == "normal" else "arrow")
-            if "command" in kw:
-                self._cmd = kw.pop("command")
-            if "text" in kw:
-                self._text = kw.pop("text")
-                self._fit()
-            if kw:
-                super().configure(**kw)
-            self.redraw()
-
-        config = configure
-
-        def redraw(self):
-            c = self._colors()
-            w, h = self.winfo_width(), self.winfo_height()
-            if w < 4:
-                return
-            self.delete("all")
-            bg = c[self._bgkey]
-            super().configure(bg=bg)
-            if self.kind == "nav":
-                fill, fg = (c["accent"], c["on_accent"]) if self.selected else (bg, c["text"])
-                if self._hover and not self.selected:
-                    fill = c["s0"]
-            elif self.kind == "accent":
-                fill, fg = c["accent"], c["on_accent"]
-                if self._hover:
-                    fill = _mix(fill, "#ffffff", 0.18)
-                if self._down:
-                    fill = _mix(c["accent"], "#000000", 0.18)
-            else:
-                fill, fg = c["s0"], c["text"]
-                if self._hover:
-                    fill = c["s1"]
-                if self._down:
-                    fill = _mix(c["s1"], "#000000", 0.15)
-            if self._state != "normal":
-                fill, fg = c["s1"] if self.kind == "accent" else c["mantle"], c["sub"]
-            self._img = self._pill(w, h, fill, bg)
-            if self._img is not None:
-                self.create_image(0, 0, anchor="nw", image=self._img)
-            else:  # true pill: a half-circle at each end plus a rectangle between them
-                self.create_oval(0, 0, h - 1, h - 1, fill=fill, outline=fill)
-                self.create_oval(w - h, 0, w - 1, h - 1, fill=fill, outline=fill)
-                self.create_rectangle(h / 2, 0, w - h / 2, h - 1, fill=fill, outline=fill)
-            if self.kind == "nav":
-                self.create_text(h * 0.55, h / 2, text=self._text, fill=fg, font=self._font, anchor="w")
-            else:
-                self.create_text(w / 2, h / 2, text=self._text, fill=fg, font=self._font)
-
-    return RoundButton
-
-
-def gui(preselected=None):
-    import tkinter as tk
-    from tkinter import filedialog, messagebox, ttk
+    import history
+    import setup_check as sc
+    import ui_widgets as U
+    import webbrowser
 
     root = tk.Tk()
     root.title(tr("title"))
     root.geometry("900x680")
     root.minsize(720, 480)
-    st = ttk.Style(root)
-    try:
-        st.theme_use("clam")  # the only built-in theme that honors custom colors on every OS
-    except tk.TclError:
-        pass
     FONT = ("Segoe UI" if sys.platform == "win32" else "DejaVu Sans", 10)
-    RoundButton = make_round_button()
+    state = {"out": None, "theme": "mocha", "problems": None, "converting": False, "uploading": False,
+             "hashes": [], "suggest": {}, "title": "", "author": "", "link": None, "zip": None}
+    col = lambda: PALETTES[state["theme"]]  # noqa: E731
+    reg = []  # (widget, kind): everything that must be repainted when the theme changes
+    q = queue.Queue()
 
-    def rbtn(parent, text, command=None, kind="normal", circle=False, bgkey="base"):
-        b = RoundButton(parent, text, command, colors=lambda: PALETTES[state["theme"]], kind=kind, circle=circle,
-                        font=(FONT[0], 11 if kind in ("accent", "nav") else 10, "bold"), bgkey=bgkey)
-        plain.append((b, "btn"))
-        return b
+    # ---------------------------------------------------------------- tiny widget factories (all registered for theming)
+    def frm(parent, bg="base"):
+        w = tk.Frame(parent, bd=0, highlightthickness=0)
+        reg.append((w, ("frm", bg)))
+        return w
 
-    state = {"out": None, "theme": "mocha", "problems": None, "converting": False, "uploading": False}
-    plain = []  # tk (non-ttk) widgets restyled on theme change
+    def lab(parent, text, fg="text", bg="base", size=10, bold=False, wrap=0):
+        w = tk.Label(parent, text=text, font=(FONT[0], size, "bold" if bold else "normal"), anchor="w", justify="left",
+                     bd=0, highlightthickness=0, wraplength=wrap)
+        reg.append((w, ("lbl", fg, bg)))
+        return w
+
+    def autowrap(label, container, margin=0):
+        container.bind("<Configure>", lambda e: label.configure(wraplength=max(140, e.width - margin)), add="+")
+
+    def rbtn(parent, text, command=None, kind="normal", circle=False, bg="base"):
+        w = U.RoundButton(parent, text, command, colors=col, kind=kind, circle=circle, bgkey=bg,
+                          font=(FONT[0], 11 if kind in ("accent", "nav") else 10, "bold"))
+        reg.append((w, "redraw"))
+        return w
+
+    def field(parent, var, bg="base"):
+        w = U.RoundEntry(parent, var, col, bgkey=bg, font=FONT)
+        reg.append((w, "redraw"))
+        return w
+
+    def panel(parent, fill="mantle", bg="base", radius=16, pad=14, padx=None):
+        w = U.RoundPanel(parent, col, fill=fill, bgkey=bg, radius=radius, pad=pad, padx=padx)
+        reg.append((w, "redraw"))
+        return w
+
+    def scroll(parent, bg="base"):
+        w = U.ScrollArea(parent, col, bgkey=bg)
+        reg.append((w, "redraw"))
+        return w
+
+    def badge(parent, bg="mantle"):
+        w = U.Badge(parent, col, bgkey=bg)
+        reg.append((w, "redraw"))
+        return w
 
     def paint():
-        c = PALETTES[state["theme"]]
+        c = col()
         root.configure(bg=c["base"])
-        st.configure(".", background=c["base"], foreground=c["text"], fieldbackground=c["s0"], font=FONT,
-                     bordercolor=c["s1"], lightcolor=c["base"], darkcolor=c["base"], troughcolor=c["mantle"])
-        st.configure("TFrame", background=c["base"])
-        st.configure("TLabel", background=c["base"], foreground=c["text"])
-        st.configure("Title.TLabel", font=(FONT[0], 18, "bold"), foreground=c["accent"])
-        st.configure("Sub.TLabel", foreground=c["sub"])
-        st.configure("Ok.TLabel", foreground=c["ok"], font=(FONT[0], 11, "bold"))
-        st.configure("Bad.TLabel", foreground=c["err"], font=(FONT[0], 11, "bold"))
-        st.configure("TEntry", fieldbackground=c["s0"], foreground=c["text"], insertcolor=c["text"],
-                     bordercolor=c["s1"], padding=5)
-        st.configure("TButton", background=c["s0"], foreground=c["text"], bordercolor=c["s1"], padding=(12, 6), focuscolor=c["s0"])
-        st.map("TButton", background=[("active", c["s1"]), ("disabled", c["mantle"])], foreground=[("disabled", c["sub"])])
-        st.configure("Accent.TButton", background=c["accent"], foreground=c["on_accent"], bordercolor=c["accent"],
-                     padding=(18, 8), font=(FONT[0], 11, "bold"), focuscolor=c["accent"],
-                     lightcolor=c["accent"], darkcolor=c["accent"])
-        st.configure("Vertical.TScrollbar", background=c["s1"], troughcolor=c["mantle"], bordercolor=c["mantle"],
-                     arrowcolor=c["text"], lightcolor=c["s1"], darkcolor=c["s1"])
-        st.map("Accent.TButton", background=[("active", c["accent"]), ("disabled", c["s1"])],
-               foreground=[("disabled", c["sub"])])
-        st.configure("TNotebook", background=c["base"], bordercolor=c["base"], tabmargins=(0, 4, 0, 0))
-        st.configure("TNotebook.Tab", background=c["mantle"], foreground=c["sub"], padding=(16, 7), bordercolor=c["mantle"],
-                     focuscolor=c["mantle"], lightcolor=c["mantle"], darkcolor=c["mantle"])
-        st.map("TNotebook.Tab", background=[("selected", c["s0"])], foreground=[("selected", c["accent"])])
-        for w, kind in plain:
-            if kind == "btn":
+        for w, kind in reg:
+            if kind == "redraw":
                 w.redraw()
-                continue
-            if kind == "side":
-                w.configure(bg=c["mantle"])
-                continue
-            if kind in ("stitle", "ssub"):
-                w.configure(bg=c["mantle"], fg=c["accent"] if kind == "stitle" else c["sub"])
-                continue
-            w.configure(bg=c["mantle"], fg=c["text"], insertbackground=c["text"], selectbackground=c["accent"],
-                        selectforeground=c["on_accent"], highlightbackground=c["s1"], highlightcolor=c["accent"])
-            if kind == "guide":
-                w.tag_configure("h", foreground=c["accent"], font=(FONT[0], 14, "bold"), spacing3=8)
-                w.tag_configure("s", foreground=c["accent"], font=(FONT[0], 11, "bold"), spacing1=10, spacing3=2)
-                w.tag_configure("", foreground=c["text"])
-            else:
+            elif kind[0] == "frm":
+                w.configure(bg=c[kind[1]])
+            elif kind[0] == "lbl":
+                w.configure(bg=c[kind[2]], fg=c[kind[1]])
+            elif kind[0] == "log":
+                w.configure(bg=c[kind[1]], fg=c["text"], insertbackground=c["text"], selectbackground=c["accent"])
                 w.tag_configure("ok", foreground=c["ok"])
                 w.tag_configure("err", foreground=c["err"])
 
-    def text_widget(parent, kind, **kw):
-        w = tk.Text(parent, relief="flat", borderwidth=0, highlightthickness=1, wrap="word", font=FONT,
-                    padx=12, pady=10, width=10, **kw)  # width=10: the real width comes from the layout (1/6 : 5/6 grid)
-        plain.append((w, kind))
-        return w
-
-    # left sidebar (1/6, darker) with the two sections, content on the right (5/6)
+    # ---------------------------------------------------------------- layout: sidebar (1/6) + content (5/6)
     root.columnconfigure(0, weight=1, uniform="cols")
     root.columnconfigure(1, weight=5, uniform="cols")
     root.rowconfigure(0, weight=1)
-    side = tk.Frame(root, bd=0, highlightthickness=0)
+    side = frm(root, "mantle")
     side.grid(row=0, column=0, sticky="nsew")
-    plain.append((side, "side"))
-    main = ttk.Frame(root)
+    main = frm(root, "base")
     main.grid(row=0, column=1, sticky="nsew", padx=22, pady=18)
     main.rowconfigure(0, weight=1)
     main.columnconfigure(0, weight=1)
 
-    stitle = tk.Label(side, text="W2S\nStickers", font=(FONT[0], 17, "bold"), anchor="w", justify="left")
-    stitle.pack(fill="x", padx=18, pady=(22, 2))
-    ssub = tk.Label(side, text=tr("subtitle"), font=(FONT[0], 9), anchor="w", justify="left")
+    lab(side, "W2S\nStickers", "accent", "mantle", 17, True).pack(fill="x", padx=18, pady=(22, 2))
+    ssub = lab(side, tr("subtitle"), "sub", "mantle", 9)
     ssub.pack(fill="x", padx=18, pady=(0, 18))
     side.bind("<Configure>", lambda e: ssub.configure(wraplength=max(60, e.width - 36)))
-    plain.extend([(stitle, "stitle"), (ssub, "ssub")])
 
-    tabs = {}
-    navs = {}
-    hooks = {}  # filled later (refresh of the requirements panel)
+    tabs, navs, hooks = {}, {}, {}
 
     def show(name):
         tabs[name].tkraise()
-        if name == "guide" and "refresh" in hooks:
-            hooks["refresh"]()
         for k, b in navs.items():
             b.set_selected(k == name)
+        if name in hooks:
+            hooks[name]()
 
-    navs["guide"] = rbtn(side, tr("tab_guide"), lambda: show("guide"), kind="nav", bgkey="mantle")
-    navs["conv"] = rbtn(side, tr("tab_conv"), lambda: show("conv"), kind="nav", bgkey="mantle")
-    for b in navs.values():
-        b.pack(fill="x", padx=12, pady=3)
+    for key, label in (("guide", "tab_guide"), ("conv", "tab_conv"), ("hist", "tab_hist")):
+        navs[key] = rbtn(side, tr(label), (lambda k=key: show(k)), kind="nav", bg="mantle")
+        navs[key].pack(fill="x", padx=12, pady=3)
     rbtn(side, "◐", lambda: (state.update(theme="latte" if state["theme"] == "mocha" else "mocha"), paint()),
-         circle=True, bgkey="mantle").pack(side="bottom", pady=16)
+         circle=True, bg="mantle").pack(side="bottom", pady=16)
+    for key in ("guide", "conv", "hist"):
+        tabs[key] = frm(main)
+        tabs[key].grid(row=0, column=0, sticky="nsew")
 
-    tab_guide, tab_conv = ttk.Frame(main), ttk.Frame(main)
-    tabs["guide"], tabs["conv"] = tab_guide, tab_conv
-    for f in tabs.values():
-        f.grid(row=0, column=0, sticky="nsew")
+    # ---------------------------------------------------------------- GUIDE: a stepper of cards
+    gscroll = scroll(tabs["guide"])
+    gscroll.pack(fill="both", expand=True)
+    gi = gscroll.inner
+    lab(gi, tr("g_title"), "accent", "base", 16, True).pack(fill="x", pady=(0, 6))
+    cards = {}
 
-    # ---- guide tab: what the computer has / still needs, then the steps
-    import setup_check as sc
-    import webbrowser
-    ttk.Label(tab_guide, text=tr("req_title"), style="Sub.TLabel").pack(anchor="w")
+    def card(num, title_key):
+        p = panel(gi)
+        p.pack(fill="x", pady=6, padx=(0, 10))
+        head = frm(p.inner, "mantle")
+        head.pack(fill="x")
+        b = badge(head)
+        b.set(str(num))
+        b.pack(side="left")
+        lab(head, tr(title_key), "text", "mantle", 12, True).pack(side="left", padx=12)
+        body = frm(p.inner, "mantle")
+        body.pack(fill="x", pady=(10, 0), padx=(44, 0))
+        cards[num] = b
+        return body
+
+    body1 = card(1, "g1")
     reqs = {}
     for key in ("signal", "firefox", "addon"):
-        row_ = ttk.Frame(tab_guide)
-        row_.pack(fill="x", pady=2)
-        lab = ttk.Label(row_, text="", style="Bad.TLabel")
-        lab.pack(side="left")
-        b = rbtn(row_, tr("req_download"), None)
-        b.pack(side="right")
-        reqs[key] = (lab, b)
+        r = frm(body1, "mantle")
+        r.pack(fill="x", pady=3)
+        status = lab(r, "", "err", "mantle", 11, True)
+        status.pack(side="left")
+        b = rbtn(r, tr("req_download"), None, bg="mantle")
+        reqs[key] = (status, b)
+    body2 = card(2, "g2")
+    t2 = lab(body2, tr("g2_txt"), "text", "mantle")
+    t2.pack(fill="x")
+    autowrap(t2, body2, 10)
+    rbtn(body2, tr("g2_btn"), lambda: webbrowser.open("https://web.whatsapp.com"), bg="mantle").pack(anchor="w", pady=(8, 0))
+    body3 = card(3, "g3")
+    t3 = lab(body3, tr("g3_txt"), "text", "mantle")
+    t3.pack(fill="x")
+    autowrap(t3, body3, 10)
+    rbtn(body3, tr("g3_btn"), lambda: show("conv"), kind="accent", bg="mantle").pack(anchor="w", pady=(8, 0))
+    body4 = card(4, "g4")
+    t4 = lab(body4, tr("g4_txt"), "text", "mantle")
+    t4.pack(fill="x")
+    autowrap(t4, body4, 10)
 
     def refresh_reqs(_e=None):
         r = sc.check_all()
@@ -480,50 +459,58 @@ def gui(preselected=None):
                                                             root.after(6000, refresh_reqs)))
         elif r["firefox_cmd"] or r["firefox"]:
             actions["addon"] = (tr("req_download"), lambda: webbrowser.open(sc.URL_RELEASES))
-        browser_ok = bool(r["firefox"] or r["chromium"])
-        for key, (lab, b) in reqs.items():
+        browser_ok = bool(r["firefox"] or r.get("chromium"))
+        all_ok = True
+        for key, (status, b) in reqs.items():
             ok = browser_ok if key == "firefox" else bool(r[key])
-            if key == "addon" and not r["firefox"] and r["chromium"]:
-                # Chrome-family add-ons are loaded by hand (developer mode); nothing to detect or install from here
-                lab.configure(text="•  " + tr("req_chrome_ext"), style="Sub.TLabel")
+            if key == "addon" and not r["firefox"] and r.get("chromium"):
+                status.configure(text="•  " + tr("req_chrome_ext"), fg=col()["sub"])
+                reg[:] = [(w, k) for w, k in reg if w is not status] + [(status, ("lbl", "sub", "mantle"))]
                 b.pack_forget()
                 continue
-            lab.configure(text=("✓  " if ok else "✗  ") + names[key], style="Ok.TLabel" if ok else "Bad.TLabel")
+            fgk = "ok" if ok else "err"
+            reg[:] = [(w, k) for w, k in reg if w is not status] + [(status, ("lbl", fgk, "mantle"))]
+            status.configure(text=("✓  " if ok else "✗  ") + names[key], fg=col()[fgk])
+            all_ok = all_ok and ok
             if ok or key not in actions or (key == "addon" and not r["firefox"]):
                 b.pack_forget()
                 if key == "addon" and not ok and not r["firefox"]:
-                    lab.configure(text="✗  " + names[key] + "  (" + tr("req_ff_first") + ")")
+                    status.configure(text="✗  " + names[key] + "  (" + tr("req_ff_first") + ")")
             else:
                 text, cmd = actions[key]
                 b.configure(text=text, command=cmd)
                 if not b.winfo_ismapped():
                     b.pack(side="right")
+        cards[1].set("1", ok=all_ok)
+        cards[3].set("3", ok=bool(state["out"]))
+        cards[4].set("4", ok=bool(state["link"]))
 
-    hooks["refresh"] = refresh_reqs
-    gbox = ttk.Frame(tab_guide)
-    gbox.pack(fill="both", expand=True, pady=(10, 8))
+    hooks["guide"] = refresh_reqs
     root.bind("<FocusIn>", lambda e: e.widget is root and refresh_reqs())
-    gt = text_widget(gbox, "guide")
-    gsb = ttk.Scrollbar(gbox, orient="vertical", command=gt.yview)
-    gt.configure(yscrollcommand=gsb.set)
-    gsb.pack(side="right", fill="y")
-    gt.pack(side="left", fill="both", expand=True)
-    for line, tag in GUIDE[ES]:
-        gt.insert("end", line + "\n", tag)
-    gt.configure(state="disabled")
-    rbtn(tab_guide, tr("to_conv"), lambda: show("conv"), kind="accent").pack(anchor="e")
 
-    # ---- convert tab
+    # ---------------------------------------------------------------- CONVERT: form / progress / review / done in one cell
+    convbox = tabs["conv"]
+    convbox.rowconfigure(0, weight=1)
+    convbox.columnconfigure(0, weight=1)
+    views = {}
+    for key in ("form", "progress", "review", "done"):
+        views[key] = frm(convbox)
+        views[key].grid(row=0, column=0, sticky="nsew")
+
+    def flow(name):
+        views[name].tkraise()
+
+    # ---- form
     zip_var, title_var, author_var, emoji_var, out_var = (tk.StringVar() for _ in range(5))
     title_var.set("Mis stickers" if ES else "My stickers")
     author_var.set("yo" if ES else "me")
     emoji_var.set("\U0001F600")
-    q = queue.Queue()
-
-    ttk.Label(tab_conv, text=tr("step1")).pack(anchor="w", pady=(12, 4))
-    row = ttk.Frame(tab_conv)
-    row.pack(fill="x")
-    ttk.Entry(row, textvariable=zip_var).pack(side="left", fill="x", expand=True)
+    vf = views["form"]
+    lab(vf, tr("f_title"), "accent", "base", 16, True).pack(fill="x", pady=(0, 10))
+    lab(vf, tr("f_zip")).pack(fill="x", pady=(0, 4))
+    zrow = frm(vf)
+    zrow.pack(fill="x")
+    field(zrow, zip_var).pack(side="left", fill="x", expand=True)
 
     def set_zip(p):
         zip_var.set(p)
@@ -534,145 +521,527 @@ def gui(preselected=None):
         if p:
             set_zip(p)
 
-    rbtn(row, tr("pick"), pick).pack(side="left", padx=(8, 0))
-    form = ttk.Frame(tab_conv)
-    form.pack(fill="x", pady=10)
-    for i, (key, var) in enumerate((("pack", title_var), ("author", author_var), ("emoji", emoji_var), ("out", out_var))):
-        ttk.Label(form, text=tr(key)).grid(row=i, column=0, sticky="w", pady=3)
-        ttk.Entry(form, textvariable=var).grid(row=i, column=1, sticky="ew", padx=(10, 0), pady=3)
-    form.columnconfigure(1, weight=1)
-    btn = rbtn(tab_conv, tr("go"), kind="accent")
-    btn.pack(pady=(2, 10))
-    logbox = text_widget(tab_conv, "log", height=6, state="disabled")
-    logbox.pack(fill="both", expand=True)
+    rbtn(zrow, tr("pick"), pick).pack(side="left", padx=(8, 0))
+    lab(vf, tr("pack")).pack(fill="x", pady=(12, 4))
+    field(vf, title_var).pack(fill="x")
+    lab(vf, tr("author")).pack(fill="x", pady=(12, 4))
+    field(vf, author_var).pack(fill="x")
+    adv = frm(vf)
+    adv_open = {"v": False}
+    adv_btn = rbtn(vf, tr("f_adv") + "  ▾", None)
+    adv_btn.pack(anchor="w", pady=(14, 0))
+
+    def toggle_adv():
+        adv_open["v"] = not adv_open["v"]
+        adv_btn.configure(text=tr("f_adv") + ("  ▴" if adv_open["v"] else "  ▾"))
+        if adv_open["v"]:
+            adv.pack(fill="x", after=adv_btn, pady=(8, 0))
+        else:
+            adv.pack_forget()
+
+    adv_btn.configure(command=toggle_adv)
+    lab(adv, tr("emoji")).pack(fill="x", pady=(0, 4))
+    field(adv, emoji_var).pack(fill="x")
+    lab(adv, tr("out")).pack(fill="x", pady=(10, 4))
+    field(adv, out_var).pack(fill="x")
+    msg = lab(vf, "", "err", "base", 10, True, wrap=600)
+    msg.pack(fill="x", pady=(12, 0))
+    go_btn = rbtn(vf, tr("f_go"), None, kind="accent")
+    go_btn.pack(pady=(16, 0))
+
+    def set_msg(text, kind="err"):
+        msg.configure(text=text, fg=col()["err" if kind == "err" else "ok"])
+        reg[:] = [(w, k) for w, k in reg if w is not msg] + [(msg, ("lbl", "err" if kind == "err" else "ok", "base"))]
+
+    # ---- progress
+    vp = views["progress"]
+    vp.rowconfigure(2, weight=1)
+    vp.columnconfigure(0, weight=1)
+    p_title = lab(vp, "", "accent", "base", 16, True)
+    p_title.grid(row=0, column=0, sticky="ew", pady=(40, 14))
+    pbar = U.RoundProgress(vp, col, bgkey="base")
+    reg.append((pbar, "redraw"))
+    pbar.grid(row=1, column=0, sticky="ew")
+    p_detail = lab(vp, "", "sub")
+    p_detail.grid(row=2, column=0, sticky="nw", pady=(8, 0))
+    log_open = {"v": False}
+    log_btn = rbtn(vp, tr("p_details"), None)
+    log_btn.grid(row=3, column=0, sticky="w", pady=(12, 8))
+    log_panel = panel(vp, fill="mantle", bg="base", radius=14, pad=10)
+    logbox = tk.Text(log_panel.inner, relief="flat", bd=0, highlightthickness=0, wrap="word", font=FONT, width=10, height=8,
+                     state="disabled")
+    reg.append((logbox, ("log", "mantle")))
+    lsb = U.RoundScrollbar(log_panel.inner, logbox.yview, col, bgkey="mantle")
+    reg.append((lsb, "redraw"))
+    logbox.configure(yscrollcommand=lsb.set)
+    lsb.pack(side="right", fill="y")
+    logbox.pack(side="left", fill="both", expand=True)
+
+    def toggle_log():
+        log_open["v"] = not log_open["v"]
+        log_btn.configure(text=tr("p_hide") if log_open["v"] else tr("p_details"))
+        if log_open["v"]:
+            log_panel.grid(row=4, column=0, sticky="nsew")
+            vp.rowconfigure(2, weight=0)
+            vp.rowconfigure(4, weight=1)
+        else:
+            log_panel.grid_forget()
+            vp.rowconfigure(4, weight=0)
+            vp.rowconfigure(2, weight=1)
+
+    log_btn.configure(command=toggle_log)
 
     def append(s):
-        tag = "err" if s.lstrip().startswith(("ERROR", "FAIL", "error")) or "✗" in s else ("ok" if s.lstrip().startswith(("ok", "Listo", "Done")) else "")
+        tag = "err" if s.lstrip().startswith(("ERROR", "FAIL", "error")) or "✗" in s else \
+            ("ok" if s.lstrip().startswith(("ok", "Listo", "Done")) else "")
         logbox.configure(state="normal")
         logbox.insert("end", s, tag)
         logbox.see("end")
         logbox.configure(state="disabled")
 
-    def work(args):
-        old = sys.stdout, sys.stderr
-        sys.stdout = sys.stderr = _QueueWriter(q)
+    def show_progress(title, frac=None, detail=""):
+        p_title.configure(text=title)
+        p_detail.configure(text=detail)
+        if frac is None:
+            pbar.start()
+        else:
+            pbar.set(frac)
+        flow("progress")
+
+    # ---- review (preview + emoji editing + upload)
+    vr = views["review"]
+    vr.rowconfigure(3, weight=1)
+    vr.columnconfigure(0, weight=1)
+    r_title = lab(vr, "", "accent", "base", 16, True)
+    r_title.grid(row=0, column=0, sticky="ew")
+    r_hint = lab(vr, tr("r_hint"), "sub")
+    r_hint.grid(row=1, column=0, sticky="ew", pady=(2, 8))
+    r_banner = frm(vr)
+    r_banner.grid(row=2, column=0, sticky="ew")
+    rscroll = scroll(vr)
+    rscroll.grid(row=3, column=0, sticky="nsew")
+    r_bottom = frm(vr)
+    r_bottom.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+    thumbs = {}     # stem -> {"cv", "frames", "durs", "total", "shown", "pill"}
+    anim = {"on": False}
+
+    def clear_review():
+        for w in rscroll.inner.winfo_children():
+            w.destroy()
+        for w in r_banner.winfo_children():
+            w.destroy()
+        for w in r_bottom.winfo_children():
+            w.destroy()
+        thumbs.clear()
+        reg[:] = [(w, k) for w, k in reg if _alive(w)]
+
+    def _alive(w):
         try:
-            res = run_conversion(*args, log=lambda m: q.put(m + "\n"))
-            q.put(("__done__", res))
-        except Exception as e:  # shown to the user, never a silent crash
-            q.put(("__error__", str(e)))
-        finally:
-            sys.stdout, sys.stderr = old
+            return bool(w.winfo_exists())
+        except tk.TclError:
+            return False
 
-    def go():
-        if not zip_var.get() or not Path(zip_var.get()).is_file():
-            messagebox.showwarning(tr("title"), tr("nozip"))
+    def edit_emoji(stem):
+        import w2s_convert as c
+        man = json.loads((Path(state["out"]) / "manifest.json").read_text("utf-8"))
+        cur = next((s["emoji"] for s in man["stickers"] if Path(s["file"]).stem == stem), "")
+        top = tk.Toplevel(root)
+        top.title(tr("e_title").format(n=stem))
+        top.transient(root)
+        top.resizable(False, False)
+        top.configure(bg=col()["base"])
+        box = tk.Frame(top, bg=col()["base"], padx=24, pady=20)
+        box.pack()
+        c0 = col()
+
+        def L(text, fg="text", size=10, bold=False):
+            return tk.Label(box, text=text, bg=c0["base"], fg=c0[fg], font=(FONT[0], size, "bold" if bold else "normal"), anchor="w")
+
+        L(tr("e_title").format(n=stem), "accent", 13, True).pack(fill="x")
+        var = tk.StringVar(value=cur)
+        err = L("", "err")
+
+        def apply(value):
+            value = (value or "").strip()
+            if not (c.is_single_emoji(value) and c.utf8_ok(value)):
+                err.configure(text=tr("e_bad"))
+                return
+            mp = Path(state["out"]) / "manifest.json"
+            data = json.loads(mp.read_text("utf-8"))
+            for s in data["stickers"]:
+                if Path(s["file"]).stem == stem:
+                    s["emoji"] = value
+            tmp = mp.with_name("manifest.json.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
+            tmp.replace(mp)
+            if stem in thumbs:
+                thumbs[stem]["pill"].configure(text=value)
+            top.destroy()
+
+        alts = [e for e, _p in state["suggest"].get(stem, [])]
+        if alts:
+            L(tr("e_suggest"), "sub").pack(fill="x", pady=(12, 4))
+            chips = tk.Frame(box, bg=c0["base"])
+            chips.pack(fill="x")
+            for e in alts:
+                U.RoundButton(chips, e, (lambda v=e: apply(v)), colors=col, font=(FONT[0], 14, "bold")).pack(side="left", padx=(0, 8))
+        L(tr("e_custom"), "sub").pack(fill="x", pady=(14, 4))
+        ent = U.RoundEntry(box, var, col, font=(FONT[0], 12))
+        ent.pack(fill="x")
+        ent.redraw()
+        err.pack(fill="x", pady=(6, 0))
+        U.RoundButton(box, tr("e_ok"), lambda: apply(var.get()), colors=col, kind="accent").pack(anchor="e", pady=(10, 0))
+        top.update_idletasks()
+        top.geometry(f"+{root.winfo_rootx() + 120}+{root.winfo_rooty() + 120}")
+        top.grab_set()
+        ent.entry.focus_set()
+
+    def load_thumbs(out, stems):
+        """Worker: decode each sticker (APNG) into small frames; the main thread makes the PhotoImages."""
+        import base64
+        from PIL import Image, ImageSequence
+        for stem in stems:
+            try:
+                im = Image.open(Path(out) / f"{stem}.png")
+                frames, durs = [], []
+                for fr in ImageSequence.Iterator(im):
+                    f = fr.convert("RGBA")
+                    f.thumbnail((96, 96), Image.LANCZOS)
+                    buf = io.BytesIO()
+                    f.save(buf, "PNG")
+                    frames.append(base64.b64encode(buf.getvalue()))
+                    durs.append(max(int(fr.info.get("duration", 100) or 100), 20))
+                    if len(frames) >= 60:
+                        break
+                q.put(("thumb", str(out), stem, frames, durs))
+            except Exception:
+                q.put(("thumb", str(out), stem, [], []))
+
+    def tick():
+        if not anim["on"]:
             return
-        state.update(out=None, problems=None, converting=True)  # an old pack must never be uploaded by mistake
-        upbtn.pack_forget()
-        btn.configure(state="disabled")
-        append(tr("busy") + "\n")
-        threading.Thread(target=work, daemon=True, args=((zip_var.get(), out_var.get(), title_var.get().strip(),
-                                                          author_var.get().strip(), emoji_var.get().strip()),)).start()
+        now = int(time.time() * 1000)
+        for t in thumbs.values():
+            if len(t["frames"]) > 1 and t["total"]:
+                ph = now % t["total"]
+                acc = 0
+                for i, d in enumerate(t["durs"]):
+                    acc += d
+                    if ph < acc:
+                        break
+                if i != t["shown"]:
+                    t["cv"].itemconfigure(t["img"], image=t["frames"][i])
+                    t["shown"] = i
+        root.after(40, tick)
 
-    btn.configure(command=go)
-    upbtn = rbtn(tab_conv, tr("upload"), kind="accent")
-
-    def do_upload():
+    def build_review(result, overlaps):
+        ok, bad, problems, out = result
+        clear_review()
+        man = json.loads((Path(out) / "manifest.json").read_text("utf-8"))
+        r_title.configure(text=f"{tr('r_title')}: «{man['title']}» · {len(man['stickers'])} stickers")
+        # notices
+        def notice(text, kind="err", extra=None):
+            p = panel(r_banner, fill="mantle", bg="base", radius=14, pad=10)
+            p.pack(fill="x", pady=(0, 8))
+            l = lab(p.inner, text, "err" if kind == "err" else "text", "mantle", 10, False)
+            l.pack(side="left", fill="x", expand=True)
+            autowrap(l, p, 190 if extra else 40)
+            if extra:
+                rbtn(p.inner, extra[0], extra[1], bg="mantle").pack(side="right", padx=(8, 0))
+        if bad:
+            notice(tr("r_failed").format(n=bad))
+        if problems:
+            notice(tr("r_problems") + " " + "; ".join(problems[:3]))
+        if overlaps:
+            pk, n = overlaps[0]
+            notice(tr("r_dup").format(n=n, m=len(man["stickers"]), title=pk.get("title", "?"), date=pk.get("date", "?")),
+                   extra=(tr("r_dup_link"), lambda: (root.clipboard_clear(), root.clipboard_append(pk.get("link", "")))))
+        # grid of stickers
+        grid = rscroll.inner
+        cols = 5
+        for ci in range(cols):
+            grid.columnconfigure(ci, weight=1, uniform="thumbs")
+        for i, s in enumerate(man["stickers"]):
+            stem = Path(s["file"]).stem
+            cell = panel(grid, fill="mantle", bg="base", radius=14, pad=8)
+            cell.grid(row=i // cols, column=i % cols, padx=5, pady=5, sticky="n")
+            cv = tk.Canvas(cell.inner, width=96, height=96, highlightthickness=0, bd=0)
+            reg.append((cv, ("frm", "mantle")))
+            cv.pack()
+            img = cv.create_image(48, 48)
+            pill = rbtn(cell.inner, s["emoji"], (lambda st=stem: edit_emoji(st)), bg="mantle")
+            pill.pack(pady=(6, 0))
+            thumbs[stem] = {"cv": cv, "img": img, "frames": [], "durs": [], "total": 0, "shown": -1, "pill": pill}
+        paint()
+        threading.Thread(target=load_thumbs, args=(out, list(thumbs)), daemon=True).start()
+        # bottom bar
         import signal_import as si
-        out = state["out"]
-        if not out or state.get("converting") or state.get("uploading"):
+        warn = lab(r_bottom, tr("r_warn"), "sub", "base", 9)
+        warn.pack(fill="x")
+        autowrap(warn, r_bottom, 0)
+        bar = frm(r_bottom)
+        bar.pack(fill="x", pady=(8, 0))
+        can_upload = bool(si.find_signal()) and not problems and ok
+        if not si.find_signal():
+            lab(bar, tr("r_nosignal"), "err", "base", 10, False, wrap=520).pack(side="left", fill="x", expand=True)
+        if can_upload:
+            rbtn(bar, tr("r_again") if overlaps else tr("r_upload"), start_upload, kind="accent").pack(side="right")
+        rbtn(bar, tr("r_cancel"), lambda: (end_anim(), flow("form")), ).pack(side="right", padx=8)
+        rbtn(bar, tr("r_folder"), lambda: open_folder(out)).pack(side="right")
+        paint()
+        flow("review")
+        anim["on"] = True
+        tick()
+
+    def end_anim():
+        anim["on"] = False
+
+    # ---- done
+    vd = views["done"]
+    d_title = lab(vd, tr("d_title"), "accent", "base", 20, True)
+    d_title.pack(fill="x", pady=(40, 6))
+    d_sub = lab(vd, "", "ok", "base", 11, True)
+    d_sub.pack(fill="x", pady=(0, 18))
+    lab(vd, tr("d_link")).pack(fill="x", pady=(0, 4))
+    link_var = tk.StringVar()
+    field(vd, link_var).pack(fill="x")
+    drow = frm(vd)
+    drow.pack(fill="x", pady=(14, 0))
+    copy_btn = rbtn(drow, tr("d_copy"), None, kind="accent")
+    copy_btn.pack(side="left")
+    rbtn(drow, tr("d_open"), lambda: webbrowser.open(link_var.get())).pack(side="left", padx=8)
+    rbtn(drow, tr("r_folder"), lambda: open_folder(state["out"]) if state["out"] else None).pack(side="left")
+
+    def do_copy():
+        root.clipboard_clear()
+        root.clipboard_append(link_var.get())
+        copy_btn.configure(text=tr("d_copied"))
+        root.after(1800, lambda: copy_btn.configure(text=tr("d_copy")))
+
+    copy_btn.configure(command=do_copy)
+
+    def another():
+        state.update(out=None, link=None, problems=None)
+        zip_var.set("")
+        flow("form")
+
+    rbtn(vd, tr("d_another"), another).pack(anchor="w", pady=(24, 0))
+
+    def show_done(link, installed):
+        link_var.set(link)
+        d_sub.configure(text=tr("d_installed") if installed else tr("d_notinst"))
+        reg[:] = [(w, k) for w, k in reg if w is not d_sub] + [(d_sub, ("lbl", "ok" if installed else "text", "base"))]
+        paint()
+        flow("done")
+
+    # ---------------------------------------------------------------- history
+    hscroll = scroll(tabs["hist"])
+    hscroll.pack(fill="both", expand=True)
+
+    def refresh_history():
+        for w in hscroll.inner.winfo_children():
+            w.destroy()
+        reg[:] = [(w, k) for w, k in reg if _alive(w)]
+        lab(hscroll.inner, tr("h_title"), "accent", "base", 16, True).pack(fill="x", pady=(0, 8))
+        packs = history.load()["packs"]
+        if not packs:
+            lab(hscroll.inner, tr("h_empty"), "sub").pack(fill="x")
+        for p in packs:
+            card_ = panel(hscroll.inner)
+            card_.pack(fill="x", pady=5, padx=(0, 10))
+            top = frm(card_.inner, "mantle")
+            top.pack(fill="x")
+            lab(top, f"{p.get('title', '?')}", "text", "mantle", 12, True).pack(side="left")
+            lab(top, f"   {p.get('n', '?')} stickers · {p.get('date', '')}", "sub", "mantle").pack(side="left")
+            row = frm(card_.inner, "mantle")
+            row.pack(fill="x", pady=(8, 0))
+            link = p.get("link", "")
+            rbtn(row, tr("d_copy"), (lambda lk=link: (root.clipboard_clear(), root.clipboard_append(lk))), bg="mantle").pack(side="left")
+            rbtn(row, tr("d_open"), (lambda lk=link: webbrowser.open(lk)), bg="mantle").pack(side="left", padx=8)
+        paint()
+
+    hooks["hist"] = refresh_history
+
+    # ---------------------------------------------------------------- flows
+    def go():
+        zp = zip_var.get().strip()
+        if not zp or not Path(zp).is_file():
+            set_msg(tr("f_nozip"))
             return
-        if state.get("problems"):
-            messagebox.showerror(tr("title"), tr("up_invalid"))
+        set_msg("")
+        state.update(out=None, problems=None, converting=True, suggest={}, hashes=[], link=None, zip=zp)
+        logbox.configure(state="normal")
+        logbox.delete("1.0", "end")
+        logbox.configure(state="disabled")
+        show_progress(tr("p_convert"), 0.0, "")
+
+        def work():
+            old = sys.stdout, sys.stderr
+            sys.stdout = sys.stderr = _QueueWriter(q)
+            try:
+                try:
+                    hs = history.source_hashes(zp)
+                except Exception:
+                    hs = []
+                hk = {}
+                res = run_conversion(zp, out_var.get().strip() or str(Path(zp).with_suffix("")) + "-signal",
+                                     title_var.get().strip(), author_var.get().strip(), emoji_var.get().strip(),
+                                     log=lambda m: q.put(m + "\n"), progress=lambda s, d, t: q.put(("prog", s, d, t)), hooks=hk)
+                q.put(("converted", res, hk.get("suggest", {}), hs))
+            except Exception as e:  # shown to the user, never a silent crash
+                q.put(("error", "convert", str(e)))
+            finally:
+                sys.stdout, sys.stderr = old
+
+        threading.Thread(target=work, daemon=True).start()
+
+    go_btn.configure(command=go)
+
+    def start_upload():
+        import signal_import as si
+        import validate
+        out = state["out"]
+        if not out or state["converting"] or state["uploading"]:
             return
         exe = si.find_signal()
         if not exe:
-            messagebox.showerror(tr("title"), tr("up_noexe"))
+            U.themed_dialog(root, col, tr("err_title"), tr("up_noexe"), [(tr("ok_btn"), "ok", "accent")], FONT)
+            return
+        problems = validate.validate(out)  # emojis may have been edited: check once more
+        if problems:
+            U.themed_dialog(root, col, tr("err_title"), tr("r_problems") + "\n" + "\n".join(problems[:5]),
+                            [(tr("ok_btn"), "ok", "accent")], FONT)
             return
         try:
             t, a, items = si.load_pack(out)
         except si.SignalError as e:
-            messagebox.showerror(tr("title"), str(e))
+            U.themed_dialog(root, col, tr("err_title"), str(e), [(tr("ok_btn"), "ok", "accent")], FONT)
             return
-        if not messagebox.askokcancel(tr("title"), tr("up_confirm").format(title=t, author=a, n=len(items),
-                                                                         emojis=" ".join(e for _, e in items))):
+        if U.themed_dialog(root, col, tr("title"), tr("r_confirm").format(title=t, author=a, n=len(items)),
+                           [(tr("r_cancel"), "no", "normal"), (tr("r_upload"), "yes", "accent")], FONT) != "yes":
             return
+        end_anim()
         state["uploading"] = True
-        upbtn.configure(state="disabled")
-        btn.configure(state="disabled")
+        state.update(title=t, author=a)
+        show_progress(tr("p_closing") if si.signal_running() else tr("p_launching"), None, "")
 
         def work_up():
             try:
-                r = si.upload_pack(out, exe=exe, log=lambda m: q.put(m + "\n"), close_running=True)
-                q.put(("__uploaded__", r))
+                r = si.upload_pack(out, exe=exe, log=lambda m: q.put(m + "\n"), close_running=True,
+                                   stage=lambda s: q.put(("stage", s)))
+                q.put(("uploaded", r, len(items)))
             except si.SignalError as e:
-                q.put(("__uperror__", str(e)))
+                q.put(("error", "upload", str(e)))
             except Exception as e:  # never a silent crash
-                q.put(("__uperror__", f"{type(e).__name__}: {e}"))
+                q.put(("error", "upload", f"{type(e).__name__}: {e}"))
 
         threading.Thread(target=work_up, daemon=True).start()
 
-    upbtn.configure(command=do_upload)
+    STAGE_TXT = {"convert": "p_convert", "model": "p_model", "emoji": "p_emoji", "validate": "p_validate"}
 
-    def pump_all():
+    def handle(item):
+        kind = item[0]
+        if kind == "prog":
+            _, stage, done, total = item
+            frac = None
+            detail = ""
+            if stage == "convert" and total:
+                frac, detail = done / total * 0.6, f"{done}/{total}"
+            elif stage == "model":
+                frac = 0.6 + (done / total * 0.3 if total else 0)
+                detail = f"{done // (1 << 20)} / {max(total // (1 << 20), 1)} MB" if total else ""
+            elif stage == "emoji":
+                frac = None
+            elif stage == "validate":
+                frac = 0.98
+            show_progress(tr(STAGE_TXT[stage]), frac, detail)
+        elif kind == "stage":
+            show_progress(tr("p_" + item[1]), None, "")
+        elif kind == "converted":
+            _, res, suggest, hs = item
+            ok, bad, problems, out = res
+            state.update(converting=False, out=out, problems=problems, suggest=suggest, hashes=hs)
+            pbar.stop()
+            if not ok:
+                set_msg(tr("r_failed").format(n=bad) + " " + tr("p_details") + ".")
+                flow("form")
+                return
+            build_review(res, history.overlaps(hs))
+            cards[3].set("3", ok=True)
+        elif kind == "uploaded":
+            _, r, n = item
+            pbar.stop()
+            state.update(uploading=False, link=r["link"])
+            try:
+                history.add({"title": state["title"], "author": state["author"], "n": n, "link": r["link"],
+                             "pack_id": r["pack_id"], "installed": bool(r.get("installed")), "hashes": state["hashes"]})
+                history.mark_first_run_done()
+            except OSError:
+                pass
+            root.clipboard_clear()
+            root.clipboard_append(r["link"])
+            show_done(r["link"], bool(r.get("installed")))
+        elif kind == "error":
+            _, where, text = item
+            pbar.stop()
+            state.update(converting=False, uploading=False)
+            if where == "convert":
+                set_msg(text)
+                flow("form")
+            else:
+                flow("review")
+                anim["on"] = True
+                tick()
+            append(f"\nERROR: {text}\n")
+            U.themed_dialog(root, col, tr("err_title"), text, [(tr("ok_btn"), "ok", "accent")], FONT)
+        elif kind == "thumb":
+            _, out, stem, frames, durs = item
+            t = thumbs.get(stem)
+            if t is None or str(state["out"]) != out or not frames:
+                return
+            t["frames"] = [tk.PhotoImage(master=root, data=f) for f in frames]
+            t["durs"], t["total"] = durs, sum(durs)
+            t["cv"].itemconfigure(t["img"], image=t["frames"][0])
+            t["shown"] = 0
+        else:
+            append(item)
+
+    def pump():
         try:
             while True:
                 item = q.get_nowait()
-                if isinstance(item, tuple) and item[0] == "__done__":
-                    ok, bad, problems, out = item[1]
-                    state.update(out=out, problems=problems, converting=False)
-                    btn.configure(state="normal")
-                    append(f"\n{tr('done')}: {out}\n")
-                    if problems:
-                        append("\n".join(problems) + "\n")
-                    open_folder(out)
-                    if ok and not problems:
-                        upbtn.configure(state="normal")
-                        upbtn.pack(pady=(0, 8), before=logbox)
-                    messagebox.showinfo(tr("title"), f"{tr('done')}: {ok} OK, {bad} ✗\n{out}\n\nPASOS-SIGNAL.txt")
-                elif isinstance(item, tuple) and item[0] == "__uploaded__":
-                    r = item[1]
-                    state["uploading"] = False
-                    btn.configure(state="normal")
-                    upbtn.configure(state="normal")
-                    root.clipboard_clear()
-                    root.clipboard_append(r["link"])
-                    append(f"\n{tr('done')}: {r['link']}\n")
-                    messagebox.showinfo(tr("title"), tr("up_done").format(
-                        link=r["link"], inst=tr("up_inst") if r.get("installed") else tr("up_inst_no")))
-                elif isinstance(item, tuple) and item[0] == "__uperror__":
-                    state["uploading"] = False
-                    btn.configure(state="normal")
-                    upbtn.configure(state="normal")
-                    append(f"\nERROR: {item[1]}\n")
-                    messagebox.showerror(tr("title"), item[1])
-                elif isinstance(item, tuple) and item[0] == "__error__":
-                    state.update(converting=False, out=None, problems=None)
-                    btn.configure(state="normal")
-                    upbtn.pack_forget()
-                    append(f"\nERROR: {item[1]}\n")
-                    messagebox.showerror(tr("title"), item[1])
+                if isinstance(item, tuple):
+                    handle(item)
                 else:
                     append(item)
         except queue.Empty:
             pass
-        root.after(100, pump_all)
+        root.after(100, pump)
 
     def on_close():
-        if state.get("uploading"):
-            messagebox.showwarning(tr("title"), tr("up_wait"))
+        if state["uploading"] or state["converting"]:
+            U.themed_dialog(root, col, tr("title"), tr("busy_close"), [(tr("ok_btn"), "ok", "accent")], FONT)
             return  # closing now would leave Signal open in debugging mode mid-upload
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", on_close)
-    show("guide")
+
+    # test hooks (screenshots, --gui-smoke) and first-run behaviour
+    root.w2s = {"show": show, "flow": flow, "build_review": build_review, "show_done": show_done, "show_progress": show_progress,
+                "state": state, "paint": paint, "q": q, "set_zip": set_zip, "toggle_log": toggle_log, "toggle_adv": toggle_adv,
+                "refresh_history": refresh_history, "handle": handle}
+    first_done = history.load()["first_run_done"]
+    show("conv" if first_done else "guide")
+    flow("form")
     paint()
-    pump_all()
+    pump()
     if preselected:
         set_zip(preselected)
         show("conv")
+    if smoke:
+        root.after(1500, root.destroy)
     root.mainloop()
+
 
 
 def main(argv=None):
@@ -693,11 +1062,17 @@ def main(argv=None):
         import tokenizers
         import websocket
         import signal_import  # noqa: F401
+        import history  # noqa: F401
+        import setup_check  # noqa: F401
+        import ui_widgets  # noqa: F401
         return 0 if emoji_labels.LABELS and onnxruntime.get_available_providers() and tokenizers and websocket else 1
     if argv and argv[0] == "--suggest":  # emoji_suggest.py CLI inside the frozen app (also used to test the model)
         import emoji_suggest
         sys.argv = ["w2s-stickers --suggest"] + argv[1:]
         emoji_suggest.main()
+        return 0
+    if argv and argv[0] == "--gui-smoke":  # CI: build the window, let it run a moment, close it (exit code 0 = it opens)
+        gui(smoke=True)
         return 0
     if argv and argv[0] == "--upload":
         import signal_import

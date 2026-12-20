@@ -27,8 +27,11 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --onedir --windowed --name w2s-stickers
           --paths converter --collect-all onnxruntime --collect-submodules tokenizers
-          --hidden-import emoji_suggest --hidden-import emoji_labels --hidden-import signal_import --hidden-import setup_check
+          --hidden-import emoji_suggest --hidden-import emoji_labels --hidden-import signal_import --hidden-import setup_check --hidden-import history --hidden-import ui_widgets
           --hidden-import websocket converter/w2s_app.py
+      - name: Install a virtual display (Linux) to open the frozen window in CI
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb
       - name: Smoke test the FROZEN app headless on generated fixtures
         shell: python
         run: |
@@ -48,6 +51,13 @@ jobs:
           # The emoji model's libraries must load INSIDE the frozen app (the model itself is downloaded at first use).
           rc = subprocess.run([str(exe), "--selftest"], timeout=300).returncode
           print("frozen selftest exit code", rc)
+          assert rc == 0, rc
+          # The window itself must open (this is what every user does first): build it, run 1.5 s, close.
+          cmd = [str(exe), "--gui-smoke"]
+          if sys.platform.startswith("linux"):
+              cmd = ["xvfb-run", "-a"] + cmd
+          rc = subprocess.run(cmd, timeout=120).returncode
+          print("frozen gui-smoke exit code", rc)
           assert rc == 0, rc
           subprocess.run([sys.executable, "converter/validate.py", "smoke/out"], check=True)
       - name: Package
