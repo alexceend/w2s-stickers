@@ -56,3 +56,5 @@ console.log("OK");
   assert.strictEqual(L.zipName("x\ud800y", "z"), "xy-z-w2s-stickers.zip");
   console.log("zipName OK");
 }
+
+fs.rmSync(dir, { recursive: true, force: true });

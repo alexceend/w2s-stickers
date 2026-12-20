@@ -98,8 +98,14 @@ def validate(outdir):
     expect = {}
     rp = out / "report.json"
     if rp.exists():
-        expect = {r["file"]: r.get("animated") for r in json.loads(rp.read_text())}
+        try:
+            expect = {r["file"]: r.get("animated") for r in json.loads(rp.read_text())}
+        except Exception as e:
+            errs.append(f"report.json unreadable: {e}")
     for s in st:
+        if not isinstance(s, dict):
+            errs.append(f"manifest: bad sticker entry {s!r}")
+            continue
         f = s.get("file", "")
         if not isinstance(f, str) or "/" in f or "\\" in f or not (out / f).is_file():
             errs.append(f"{f!r}: missing or bad path")

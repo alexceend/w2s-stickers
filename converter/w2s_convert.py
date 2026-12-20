@@ -259,8 +259,9 @@ def convert_sticker(data, cap=MAX_BYTES):
         detail = f"smallest attempt {len(smallest)} bytes" if smallest else \
             f"even one frame at the smallest scale/palette is ~{min(probe.values())} bytes"
         raise ConvertError(f"cannot fit in {cap} bytes ({detail})")
+    best = 0 if (not hopeless(0) and fits(0, 9)) else None  # common case: lossless full size already fits
     lo, hi = 0, n - 1
-    while lo < hi:
+    while best is None and lo < hi:
         mid = (lo + hi) // 2
         if fits(mid):
             hi = mid
@@ -269,8 +270,8 @@ def convert_sticker(data, cap=MAX_BYTES):
     # File size is only roughly monotone along the ladder (LANCZOS downscaling can even grow a file),
     # so scan from the best candidate: skip surely-too-big ones cheaply, verify the rest, keep the first that
     # fits at level 9. The scan runs to the end of the ladder, so a sticker that fits is never rejected.
-    best, evals = None, 0
-    for j in range(n):
+    evals = 0
+    for j in (range(n) if best is None else ()):
         if hopeless(j):
             continue
         if j < lo - 3:
@@ -466,9 +467,11 @@ def _load_emoji_map(path):
     try:
         m = json.loads(Path(path).read_text("utf-8"))
     except (OSError, ValueError) as ex:
-        raise SystemExit(f"error: cannot read --emoji-map: {ex}")
+        print(f"error: cannot read --emoji-map: {ex}", file=sys.stderr)
+        raise SystemExit(2)
     if not isinstance(m, dict):
-        raise SystemExit("error: --emoji-map must be a JSON object")
+        print("error: --emoji-map must be a JSON object", file=sys.stderr)
+        raise SystemExit(2)
     return {str(k): v for k, v in m.items() if isinstance(v, str)}
 
 
