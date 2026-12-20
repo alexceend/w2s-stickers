@@ -1,5 +1,5 @@
 import fs from "fs"; import crypto from "crypto";
-globalThis.window = globalThis; globalThis.crypto ??= crypto.webcrypto;
+globalThis.window = globalThis; globalThis.btoa ??= (x) => Buffer.from(x, 'latin1').toString('base64'); globalThis.crypto ??= crypto.webcrypto;
 const sent = {}; window.Events = { uploadStickerPack: async (m, imgs) => { sent.m = m; sent.imgs = imgs; return "abc123packid"; }, installStickerPack: async (id, k) => { sent.inst = [id, k]; } };
 const r = eval(fs.readFileSync(process.argv[2], "utf8")); console.log("load:", r);
 const png = (n) => Buffer.from(crypto.randomBytes(1000 + n)).toString("base64");
@@ -20,4 +20,4 @@ const out = { stickers: [] }; const sticker = (buf) => { let j = 0, o = {}; whil
 while (i < m.length) { const t = m[i++], l = vi(), body = m.subarray(i, i + l); i += l; if (t === 0x0a) out.title = body.toString(); else if (t === 0x12) out.author = body.toString(); else if (t === 0x1a) out.cover = sticker(body); else if (t === 0x22) out.stickers.push(sticker(body)); }
 console.log(JSON.stringify(out));
 const ok = out.title === "Mi pack ñ" && out.author === "Álex" && out.cover.id === 1 && out.cover.emoji === "😀" && out.stickers.length === 3 && out.stickers[2].emoji === emojis[2] && out.stickers[2].id === 2;
-console.log(ok && sent.inst[0] === "abc123packid" && sent.inst[1] === res.key ? "ROUNDTRIP OK" : "ROUNDTRIP FAIL"); process.exit(ok ? 0 : 1);
+console.log(ok && sent.inst[0] === "abc123packid" && sent.inst[1] === Buffer.from(res.key, 'hex').toString('base64') ? "ROUNDTRIP OK" : "ROUNDTRIP FAIL"); process.exit(ok ? 0 : 1);

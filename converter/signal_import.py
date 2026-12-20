@@ -87,7 +87,10 @@ PAGE_JS = r"""
     async install(packId, key) {
       try {
         if (!(window.Events && window.Events.installStickerPack)) return false;
-        await window.Events.installStickerPack(packId, key);
+        // Signal stores/decrypts with the pack key as BASE64 (its public link carries it as hex): passing hex makes it
+        // derive other keys and fail with "Bad MAC".
+        const raw = Uint8Array.from(key.match(/../g), (h) => parseInt(h, 16));
+        await window.Events.installStickerPack(packId, btoa(String.fromCharCode(...raw)));
         for (let i = 0; i < 180; i++) {
           const pack = window.reduxStore && window.reduxStore.getState().stickers.packs[packId];
           if (pack && pack.status === "installed") return true;
