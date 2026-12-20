@@ -261,28 +261,38 @@ class RoundProgress(tk.Canvas):
     def __init__(self, parent, colors, bgkey="base"):
         super().__init__(parent, height=14, highlightthickness=0, bd=0)
         self._colors, self._bgkey, self._frac, self._ind, self._phase, self._imgs = colors, bgkey, 0.0, False, 0.0, None
+        self._job = None
         self.bind("<Configure>", lambda e: self.redraw())
+
+    def _cancel(self):
+        if self._job is not None:
+            self.after_cancel(self._job)
+            self._job = None
 
     def set(self, frac):
         self._ind = False
+        self._cancel()
         self._frac = max(0.0, min(1.0, frac))
         self.redraw()
 
     def start(self):
         if not self._ind:
             self._ind = True
+            self._cancel()
             self._tick()
 
     def stop(self):
         self._ind = False
+        self._cancel()
 
     def _tick(self):
+        self._job = None
         if not self._ind:
             self.redraw()
             return
         self._phase = (self._phase + 0.02) % 1.0
         self.redraw()
-        self.after(33, self._tick)
+        self._job = self.after(33, self._tick)
 
     def redraw(self):
         c = self._colors()

@@ -272,6 +272,7 @@ T.update({
     "r_dup_link": ("Copiar enlace existente", "Copy existing link"),
     "r_confirm": ("¿Subir «{title}» de {author} ({n} stickers) a Signal?\n\nNo se podrá editar ni borrar. Si Signal está abierto lo cerraré y lo abriré de nuevo.",
                   "Upload “{title}” by {author} ({n} stickers) to Signal?\n\nIt cannot be edited or deleted. If Signal is open I will close it and open it again."),
+    "f_allfail": ("Comprueba que el ZIP sea el que exportó la extensión.", "Check that the ZIP is the one the add-on exported."),
     "e_title": ("Emoji del sticker {n}", "Emoji for sticker {n}"),
     "e_suggest": ("Sugerencias:", "Suggestions:"),
     "e_custom": ("O escribe uno:", "Or type one:"),
@@ -667,13 +668,17 @@ def gui(preselected=None, smoke=False):
                 err.configure(text=tr("e_bad"))
                 return
             mp = Path(state["out"]) / "manifest.json"
-            data = json.loads(mp.read_text("utf-8"))
-            for s in data["stickers"]:
-                if Path(s["file"]).stem == stem:
-                    s["emoji"] = value
-            tmp = mp.with_name("manifest.json.tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
-            tmp.replace(mp)
+            try:
+                data = json.loads(mp.read_text("utf-8"))
+                for s in data["stickers"]:
+                    if Path(s["file"]).stem == stem:
+                        s["emoji"] = value
+                tmp = mp.with_name("manifest.json.tmp")
+                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
+                tmp.replace(mp)
+            except OSError as ex:
+                err.configure(text=str(ex)[:120])
+                return
             if stem in thumbs:
                 thumbs[stem]["pill"].configure(text=value)
             top.destroy()
@@ -776,10 +781,12 @@ def gui(preselected=None, smoke=False):
         threading.Thread(target=load_thumbs, args=(out, list(thumbs)), daemon=True).start()
         # bottom bar
         import signal_import as si
-        warn = lab(r_bottom, tr("r_warn"), "sub", "base", 9)
+        bottom = frm(r_bottom)
+        bottom.pack(fill="x")
+        warn = lab(bottom, tr("r_warn"), "sub", "base", 9)
         warn.pack(fill="x")
-        autowrap(warn, r_bottom, 0)
-        bar = frm(r_bottom)
+        autowrap(warn, bottom, 0)
+        bar = frm(bottom)
         bar.pack(fill="x", pady=(8, 0))
         can_upload = bool(si.find_signal()) and not problems and ok
         if not si.find_signal():
@@ -874,6 +881,8 @@ def gui(preselected=None, smoke=False):
         logbox.delete("1.0", "end")
         logbox.configure(state="disabled")
         show_progress(tr("p_convert"), 0.0, "")
+        form = (out_var.get().strip() or str(Path(zp).with_suffix("")) + "-signal", title_var.get().strip(),
+                author_var.get().strip(), emoji_var.get().strip())
 
         def work():
             old = sys.stdout, sys.stderr
@@ -884,8 +893,7 @@ def gui(preselected=None, smoke=False):
                 except Exception:
                     hs = []
                 hk = {}
-                res = run_conversion(zp, out_var.get().strip() or str(Path(zp).with_suffix("")) + "-signal",
-                                     title_var.get().strip(), author_var.get().strip(), emoji_var.get().strip(),
+                res = run_conversion(zp, form[0], form[1], form[2], form[3],
                                      log=lambda m: q.put(m + "\n"), progress=lambda s, d, t: q.put(("prog", s, d, t)), hooks=hk)
                 q.put(("converted", res, hk.get("suggest", {}), hs))
             except Exception as e:  # shown to the user, never a silent crash
@@ -963,7 +971,10 @@ def gui(preselected=None, smoke=False):
             state.update(converting=False, out=out, problems=problems, suggest=suggest, hashes=hs)
             pbar.stop()
             if not ok:
-                set_msg(tr("r_failed").format(n=bad) + " " + tr("p_details") + ".")
+                import shutil
+                shutil.rmtree(out, ignore_errors=True)  # an empty result folder we just created
+                state["out"] = None
+                set_msg(tr("r_failed").format(n=bad) + " " + tr("f_allfail"))
                 flow("form")
                 return
             build_review(res, history.overlaps(hs))
@@ -1010,10 +1021,17 @@ def gui(preselected=None, smoke=False):
         try:
             while True:
                 item = q.get_nowait()
-                if isinstance(item, tuple):
-                    handle(item)
-                else:
-                    append(item)
+                try:
+                    if isinstance(item, tuple):
+                        handle(item)
+                    else:
+                        append(item)
+                except Exception as e:  # a bug in one message must not freeze the whole window
+                    append(f"\nERROR: {type(e).__name__}: {e}\n")
+                    state.update(converting=False, uploading=False)
+                    pbar.stop()
+                    flow("form")
+                    set_msg(f"{type(e).__name__}: {e}")
         except queue.Empty:
             pass
         root.after(100, pump)

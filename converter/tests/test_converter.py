@@ -523,6 +523,17 @@ def test_conversion_reports_progress(pack, tmp_path):
     assert conv and conv[-1][1] == conv[-1][2] == 4, events
     assert events[-1][0] == "validate"
 
+
+def test_history_tolerates_a_damaged_file(tmp_path):
+    import history
+    f = tmp_path / "history.json"
+    for bad in ('{"packs": []}', '{"first_run_done": true, "packs": ["oops", 3, {"title": "ok", "hashes": ["a"]}]}', "not json", "[]"):
+        f.write_text(bad)
+        d = history.load(f)
+        assert isinstance(d["first_run_done"], bool) and all(isinstance(p, dict) for p in d["packs"]), bad
+    f.write_text('{"first_run_done": true, "packs": ["oops", 3, {"title": "ok", "hashes": ["a"]}]}')
+    assert history.overlaps(["a"], f)[0][0]["title"] == "ok"
+
 if __name__ == "__main__":
     import inspect
     import tempfile

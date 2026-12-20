@@ -31,7 +31,8 @@ def load(path=None):
     try:
         d = json.loads(_file(path).read_text("utf-8"))
         if isinstance(d, dict) and isinstance(d.get("packs"), list):
-            return d
+            # tolerate a hand-edited or damaged file: only dict entries, and the flag always present
+            return {"first_run_done": bool(d.get("first_run_done")), "packs": [p for p in d["packs"] if isinstance(p, dict)]}
     except (OSError, ValueError):
         pass
     return {"first_run_done": False, "packs": []}
