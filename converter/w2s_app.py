@@ -498,7 +498,10 @@ def gui(preselected=None, smoke=False):
         views[key] = frm(convbox)
         views[key].grid(row=0, column=0, sticky="nsew")
 
+    cur = {"flow": "form"}
+
     def flow(name):
+        cur["flow"] = name
         views[name].tkraise()
 
     # ---- form
@@ -600,8 +603,18 @@ def gui(preselected=None, smoke=False):
         logbox.see("end")
         logbox.configure(state="disabled")
 
+    dots = {"base": "", "n": 1}
+
+    def tick_dots():
+        """Animated ellipsis on the progress title: ".", "..", "...", "", "." ..."""
+        if cur["flow"] == "progress":
+            p_title.configure(text=dots["base"] + "." * dots["n"])
+            dots["n"] = (dots["n"] + 1) % 4
+        root.after(400, tick_dots)
+
     def show_progress(title, frac=None, detail=""):
-        p_title.configure(text=title)
+        dots["base"] = title.rstrip("….")  # the dots come from tick_dots
+        p_title.configure(text=dots["base"] + "." * dots["n"])
         p_detail.configure(text=detail)
         if frac is None:
             pbar.start()
@@ -1053,6 +1066,7 @@ def gui(preselected=None, smoke=False):
     flow("form")
     paint()
     pump()
+    tick_dots()
     if preselected:
         set_zip(preselected)
         show("conv")
