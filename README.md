@@ -12,6 +12,26 @@ web.whatsapp.com ──► Firefox add-on ──► w2s-stickers.zip ──► c
    (your tab)        capture only        raw .webp + meta.json   fits Signal's limits        (Desktop or signal-cli)
 ```
 
+## Quick start (no programming needed)
+
+Download `w2s-stickers-vX.Y.Z-windows.zip` (or `-linux.zip`) from the
+[**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest) page and unzip it. It contains:
+
+| | |
+|---|---|
+| `w2s-stickers.xpi` | the Firefox add-on (drag it into Firefox) |
+| `W2S-Stickers/` | the converter app (double-click `w2s-stickers.exe`; no Python needed) |
+| `LEEME.txt` | step-by-step instructions (Spanish + English) |
+
+1. Drag `w2s-stickers.xpi` into Firefox → *Add*.
+2. Open WhatsApp Web, tick **Auto-capture**, scroll through your stickers, **Export ZIP**.
+3. Run `w2s-stickers`, choose that ZIP, **Convert**. A folder with the Signal-ready files opens.
+4. Signal Desktop → *File → Create/Upload Sticker Pack* → drag the PNGs in, pick emojis.
+
+(Windows SmartScreen may warn because the app is not code-signed: *More info → Run anyway*.)
+
+The sections below are the manual/developer route.
+
 ## 1. Capture (Firefox add-on, `extension/`)
 
 1. `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → `extension/manifest.json`.
@@ -79,6 +99,21 @@ check it on your phone.
 python3 converter/tests/test_converter.py     # converter tests (Pillow only)
 node extension/test/test.js                   # add-on library tests (needs `unzip`)
 npx web-ext lint --source-dir extension       # add-on lint
+```
+
+## Releasing (maintainers)
+
+Pushing a tag `vX.Y.Z` builds the Windows and Linux apps (PyInstaller, smoke-tested *as frozen binaries*), builds and
+**signs** the Firefox add-on, and publishes `w2s-stickers-vX.Y.Z-{windows,linux}.zip` + the `.xpi` as a GitHub Release.
+
+One-time setup: create API keys at <https://addons.mozilla.org/developers/addon/api/key/> and add them as repository
+secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (*Settings → Secrets and variables → Actions*). Without them the
+release job refuses to publish, because release Firefox cannot install an unsigned add-on. The add-on is signed on
+the *unlisted* channel (auto-signed, no store listing), its id `w2s-stickers@alexceend.github.io` is permanent, and
+the version is taken from the tag (AMO never signs the same version twice).
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
 ```
 
 MIT licensed, see [LICENSE](LICENSE).

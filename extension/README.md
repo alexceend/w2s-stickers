@@ -1,3 +1,5 @@
+> **Usuarios:** no hace falta nada de esto. Descarga el `.xpi` firmado de la página de Releases y arrástralo a Firefox. Lo de abajo es para desarrollo (complemento temporal).
+
 # W2S Sticker Capture (Firefox)
 
 Capture-only extension: reads the stickers WhatsApp Web already decrypted (`blob:` images) and exports a ZIP (`stickers/001.webp...` + `meta.json`) for `../converter`.

@@ -5,12 +5,16 @@
   "description": "Capture stickers already decrypted by WhatsApp Web and export them as a ZIP for w2s-stickers converter.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "w2s-stickers@local.invalid",
+      "id": "w2s-stickers@alexceend.github.io",
       "data_collection_permissions": {
         "required": [
           "none"
         ]
-      }
+      },
+      "strict_min_version": "140.0"
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
     }
   },
   "permissions": [

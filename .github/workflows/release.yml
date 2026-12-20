@@ -1,0 +1,131 @@
+name: Build & Release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App (${{ matrix.os_name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, os_name: windows }
+          - { os: ubuntu-latest, os_name: linux }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Freeze (onedir, windowed)
+        run: >
+          pyinstaller --noconfirm --clean --onedir --windowed --name w2s-stickers
+          --paths converter converter/w2s_app.py
+      - name: Smoke test the FROZEN app headless on generated fixtures
+        shell: python
+        run: |
+          import subprocess, sys, zipfile, json, pathlib
+          sys.path.insert(0, "converter/tests")
+          import make_fixtures
+          root = make_fixtures.make_pack(pathlib.Path("smoke") / "in")
+          with zipfile.ZipFile("smoke/in.zip", "w") as z:
+              z.write(root / "meta.json", "meta.json")
+              for s in json.loads((root / "meta.json").read_text())["stickers"]:
+                  z.write(root / s["file"], s["file"])
+          exe = pathlib.Path("dist/w2s-stickers/w2s-stickers" + (".exe" if sys.platform == "win32" else ""))
+          # A --windowed exe on Windows has no console, so judge by exit code + files, not by stdout.
+          rc = subprocess.run([str(exe), "--convert", "smoke/in.zip", "smoke/out"], timeout=600).returncode
+          print("frozen exit code", rc)
+          assert rc == 0, rc
+          subprocess.run([sys.executable, "converter/validate.py", "smoke/out"], check=True)
+      - name: Package
+        shell: python
+        run: |
+          import shutil
+          shutil.make_archive("app-${{ matrix.os_name }}", "zip", "dist", "w2s-stickers")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.os_name }}
+          path: app-${{ matrix.os_name }}.zip
+
+  extension:
+    name: Firefox add-on
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Version from tag (AMO refuses to sign the same version twice)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          python3 - "$v" <<'PY'
+          import json, sys
+          p = "extension/manifest.json"
+          m = json.load(open(p)); m["version"] = sys.argv[1]
+          json.dump(m, open(p, "w"), indent=2); open(p, "a").write("\n")
+          PY
+      - run: node extension/test/test.js
+      - run: npx --yes web-ext@10 lint --source-dir extension
+      - name: Build unsigned zip
+        run: npx --yes web-ext@10 build --source-dir extension --artifacts-dir dist-unsigned --ignore-files "test" "test/**" "README.md"
+      - name: Sign with AMO (unlisted) when the keys are configured
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "::warning::AMO_JWT_ISSUER / AMO_JWT_SECRET not set: the add-on will NOT be signed (not installable in release Firefox)."
+            exit 0
+          fi
+          npx --yes web-ext@10 sign --channel unlisted --source-dir extension --artifacts-dir dist-signed \
+            --ignore-files "test" "test/**" "README.md"
+          cp dist-signed/*.xpi w2s-stickers.xpi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension
+          path: |
+            dist-unsigned/*.zip
+            w2s-stickers.xpi
+          if-no-files-found: warn
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [app, extension]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+      - name: Assemble one zip per OS
+        run: |
+          set -e
+          test -f parts/extension/w2s-stickers.xpi || { echo "::error::No signed add-on (w2s-stickers.xpi). Configure the AMO_JWT_ISSUER and AMO_JWT_SECRET repository secrets and re-run: a non-programmer cannot install an unsigned add-on in Firefox."; exit 1; }
+          tag="${GITHUB_REF_NAME}"
+          mkdir -p release
+          for os in windows linux; do
+            d="w2s-stickers-${tag}-${os}"
+            mkdir -p "$d"
+            unzip -q "parts/app-${os}/app-${os}.zip" -d "$d"
+            mv "$d/w2s-stickers" "$d/W2S-Stickers"
+            cp parts/extension/w2s-stickers.xpi "$d/"
+            cp packaging/LEEME.txt "$d/LEEME.txt"
+            (cd "$d" && zip -qr "../release/${d}.zip" .)
+          done
+          cp parts/extension/w2s-stickers.xpi release/w2s-stickers-${tag}.xpi
+          ls -la release
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true

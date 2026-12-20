@@ -331,6 +331,24 @@ def test_emoji_vocabulary_is_valid_and_suggest_preprocessing(pack):
     assert arr.shape == (1, 3, 224, 224) and arr.dtype.name == "float32"
 
 
+def test_app_headless_and_unique_dir(pack, tmp_path):
+    """The GUI's engine and the frozen exe's headless mode, without a display (no tkinter import)."""
+    import zipfile as zf
+    import w2s_app
+    root = pack[0]
+    z = tmp_path / "in.zip"
+    with zf.ZipFile(z, "w") as f:
+        f.write(root / "meta.json", "meta.json")
+        for s in json.loads((root / "meta.json").read_text())["stickers"]:
+            f.write(root / s["file"], s["file"])
+    logs = []
+    ok, bad, problems, out = w2s_app.run_conversion(str(z), str(tmp_path / "o"), "T", "A", "\U0001F525", logs.append)
+    assert (ok, bad, problems) == (4, 0, []) and (out / "PASOS-SIGNAL.txt").read_text("utf-8").count(".png") >= 4
+    assert w2s_app.unique_dir(tmp_path / "o").name == "o-2"        # never overwrite a previous result
+    assert w2s_app.main(["--convert", str(z), str(tmp_path / "h")]) == 0   # headless mode used by CI
+    assert (tmp_path / "h" / "manifest.json").exists()
+
+
 def test_label_sheet(pack, tmp_path):
     import label_sheet
     dest = tmp_path / "sheet.png"

@@ -1,0 +1,54 @@
+W2S STICKERS  -  Pasa tus stickers de WhatsApp a Signal
+=========================================================
+(English below)
+
+Necesitas: Firefox (para WhatsApp Web) y Signal Desktop. No hace falta instalar Python ni nada más.
+
+PASO 1 - Instala la extensión en Firefox (una sola vez)
+  1. Abre Firefox.
+  2. Arrastra el archivo  w2s-stickers.xpi  (está en esta carpeta) a la ventana de Firefox.
+  3. Pulsa "Añadir" y acepta los permisos.
+
+PASO 2 - Captura tus stickers desde WhatsApp Web
+  1. Entra en https://web.whatsapp.com e inicia sesión. Pulsa F5 si ya la tenías abierta.
+  2. Aparece un panel flotante "W2S sticker capture" (se mueve arrastrando la barra superior;
+     el botón de la extensión en la barra de Firefox lo oculta/muestra).
+  3. Marca "Auto-capture while I scroll", abre el selector de stickers (favoritos, recientes,
+     cada pack) o un chat, y haz scroll por la lista. Verás aparecer las miniaturas.
+  4. Escribe el nombre del pack y el autor, y pulsa "Export ZIP".
+     Se guarda un archivo  nombre-autor-w2s-stickers.zip  en Descargas.
+
+PASO 3 - Conviértelos para Signal
+  1. Abre la carpeta  W2S-Stickers  y ejecuta  w2s-stickers  (w2s-stickers.exe en Windows).
+     Windows puede avisar "Windows protegió su PC": pulsa "Más información" y luego
+     "Ejecutar de todos modos" (la aplicación no está firmada digitalmente).
+  2. Pulsa "Elegir ZIP" y selecciona el ZIP del paso 2. Pulsa "Convertir".
+  3. Al terminar se abre una carpeta con los stickers listos (001.png, 002.png...).
+
+PASO 4 - Súbelos a Signal
+  1. En Signal Desktop: menú Archivo > "Crear/Subir pack de stickers".
+  2. Arrastra todos los .png de la carpeta, elige un emoji para cada uno, pon título y autor.
+  3. Los packs NO se pueden editar ni borrar. Prueba primero con 2 stickers y míralo en el móvil.
+  (Dentro de la carpeta hay un archivo PASOS-SIGNAL.txt con estos pasos y los emojis sugeridos.)
+
+Notas
+  - Funciona solo con tu propia sesión de WhatsApp Web; no envía nada a ningún servidor.
+  - Los stickers pertenecen a sus autores: usa solo los que tengas derecho a usar.
+  - Los animados se reducen (tamaño/fps/colores) para cumplir el límite de 300 KB de Signal.
+  - Código y ayuda: https://github.com/alexceend/w2s-stickers
+
+----------------------------------------------------------------------------------------------
+W2S STICKERS  -  Move your WhatsApp stickers to Signal
+
+You need: Firefox (for WhatsApp Web) and Signal Desktop. No Python or other software required.
+
+STEP 1 - Install the add-on in Firefox (once): drag  w2s-stickers.xpi  into a Firefox window,
+         click "Add" and accept the permissions.
+STEP 2 - Capture: open https://web.whatsapp.com (press F5 if it was already open). A floating
+         panel appears. Tick "Auto-capture while I scroll", open the sticker picker or a chat and
+         scroll. Enter pack name/author and click "Export ZIP" (saved to Downloads).
+STEP 3 - Convert: run  w2s-stickers  (w2s-stickers.exe) from the W2S-Stickers folder. On Windows
+         SmartScreen may warn: "More info" > "Run anyway" (the app is not code-signed).
+         Choose the ZIP, click "Convert". A folder with ready PNG files opens.
+STEP 4 - Upload: Signal Desktop > File > "Create/Upload Sticker Pack"; drag in the PNGs, pick an
+         emoji for each, set title/author. Packs cannot be edited or deleted: try 2 stickers first.
