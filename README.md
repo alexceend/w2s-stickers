@@ -19,7 +19,7 @@ web.whatsapp.com ──► Firefox add-on ──► w2s-stickers.zip ──► c
 | What | Used for | Where |
 |---|---|---|
 | **Signal Desktop** (linked to your phone) | receives the pack | <https://signal.org/download/> |
-| **Firefox** + the **W2S add-on** | captures the stickers from WhatsApp Web (the add-on is Firefox-only, not for Chrome) | <https://www.mozilla.org/firefox/new/> · the add-on (`.xpi`) is in the download below |
+| **Firefox** (easiest) or **Chrome / Edge / Brave** + the **W2S add-on** | captures the stickers from WhatsApp Web | <https://www.mozilla.org/firefox/new/> · both add-ons are in the download below |
 | **The W2S Stickers app** | converts and uploads the pack | [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest) |
 
 No Python needed. When you open the app, its **Guide** section shows which of these you already have (✓) and which are missing (✗), with a button to download them or install the add-on.
@@ -30,12 +30,13 @@ Download `w2s-stickers-vX.Y.Z-windows.zip` (or `-linux.zip`) from the
 | | |
 |---|---|
 | `w2s-stickers.xpi` | the Firefox add-on (drag it into Firefox) |
+| `chrome-extension/` | the same add-on for Chrome / Edge / Brave (see *Chrome, Edge, Brave* below) |
 | `W2S-Stickers/` | the converter app (double-click `w2s-stickers.exe`; no Python needed) |
 | `LEEME.txt` | step-by-step instructions (Spanish + English) |
 
 ### Step by step
 
-1. **Install the add-on (once).** Drag `w2s-stickers.xpi` into a Firefox window and click **Add**.
+1. **Install the add-on (once).** Firefox: drag `w2s-stickers.xpi` into a Firefox window and click **Add** (or press **Install** in the app's Guide). Chrome / Edge / Brave: see below.
 2. **Capture.** Open <https://web.whatsapp.com> (press **F5** if it was already open). A floating **W2S sticker capture** panel appears (drag its title bar to move it; the toolbar button hides/shows it). Tick **Auto-capture**, open the sticker picker (favorites, recents or any pack) or a chat, and **scroll**: thumbnails appear. Enter a pack name and author, then click **Export ZIP** (saved to Downloads as `name-author-w2s-stickers.zip`).
 3. **Convert.** Double-click `W2S-Stickers/w2s-stickers` (`.exe` on Windows). The window has a sidebar with a **Guide** section with these same steps. In **Convert**, click **Choose ZIP…**, pick the ZIP and click **Convert**. A folder with Signal-ready files (`001.png`…) opens, plus a `PASOS-SIGNAL.txt`.
    The first time, the app downloads a small emoji model (~155 MB, checksum-verified, runs locally) and **picks an emoji for every sticker automatically**.
@@ -49,9 +50,21 @@ Download `w2s-stickers-vX.Y.Z-windows.zip` (or `-linux.zip`) from the
 
 The sections below are the manual/developer route.
 
-## 1. Capture (Firefox add-on, `extension/`)
+### Chrome, Edge, Brave
 
-1. `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → `extension/manifest.json`.
+The Chrome version is not in the Chrome Web Store, so it is loaded by hand (once):
+
+1. Keep the `chrome-extension` folder from the zip somewhere permanent (Chrome reads it from there every time).
+2. Open `chrome://extensions` (`edge://extensions`, `brave://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and pick the `chrome-extension` folder. Then use WhatsApp Web exactly as in step 2 (reload the tab with **F5**).
+
+Chrome may show a "disable developer mode extensions" notice at startup: dismiss it.
+
+## 1. Capture (browser add-on, `extension/`)
+
+The code lives once in `extension/shared/`; `extension/firefox/` and `extension/chrome/` only hold each browser's `manifest.json`, and `python3 extension/build.py <firefox|chrome> <version> <out_dir>` assembles them.
+
+1. Firefox: `python3 extension/build.py firefox dev dist/firefox`, then `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → `dist/firefox/manifest.json`. Chrome: `python3 extension/build.py chrome dev dist/chrome`, then `chrome://extensions` → **Load unpacked** → `dist/chrome`.
 2. **Reload your WhatsApp Web tab (F5)**: Firefox only injects content scripts into pages loaded after the add-on.
 3. A floating, draggable, translucent panel appears (Catppuccin Mocha/Latte, follows WhatsApp's theme). The toolbar
    button shows/hides it.
@@ -115,7 +128,7 @@ check it on your phone.
 ```bash
 python3 converter/tests/test_converter.py     # converter tests (Pillow only)
 node extension/test/test.js                   # add-on library tests (needs `unzip`)
-npx web-ext lint --source-dir extension       # add-on lint
+python3 extension/build.py firefox 0.0.0 dist/firefox && npx web-ext lint --source-dir dist/firefox   # add-on lint
 ```
 
 ## Releasing (maintainers)

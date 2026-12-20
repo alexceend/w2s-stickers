@@ -83,7 +83,7 @@
 
   // Toolbar button (background.js) toggles visibility.
   try {
-    browser.runtime.onMessage.addListener((msg) => {
+    (typeof browser !== "undefined" ? browser : chrome).runtime.onMessage.addListener((msg) => {
       if (msg && msg.w2s === "toggle") host.style.display = host.style.display === "none" ? "block" : "none";
     });
   } catch (e) { /* not in extension context */ }

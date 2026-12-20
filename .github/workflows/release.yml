@@ -71,20 +71,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Version from tag (AMO refuses to sign the same version twice)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Assemble both add-ons (version comes from the tag: AMO refuses to sign the same version twice)
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          python3 - "$v" <<'PY'
-          import json, sys
-          p = "extension/manifest.json"
-          m = json.load(open(p)); m["version"] = sys.argv[1]
-          json.dump(m, open(p, "w"), indent=2); open(p, "a").write("\n")
-          PY
+          v=0.0.0
+          case "$GITHUB_REF" in refs/tags/v*) v="${GITHUB_REF_NAME#v}";; esac
+          python3 extension/build.py firefox "$v" dist/firefox
+          python3 extension/build.py chrome "$v" chrome-out/chrome-extension
       - run: node extension/test/test.js
-      - run: npx --yes web-ext@10 lint --source-dir extension
+      - run: npx --yes web-ext@10 lint --source-dir dist/firefox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chrome-extension
+          path: chrome-out
+          if-no-files-found: error
       - name: Build unsigned zip
-        run: npx --yes web-ext@10 build --source-dir extension --artifacts-dir dist-unsigned --ignore-files "test" "test/**" "README.md"
+        run: npx --yes web-ext@10 build --source-dir dist/firefox --artifacts-dir dist-unsigned
       - name: Sign with AMO (unlisted) on release tags only (AMO never signs the same version twice)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -95,8 +96,7 @@ jobs:
             echo "::warning::AMO_JWT_ISSUER / AMO_JWT_SECRET not set: the add-on will NOT be signed (not installable in release Firefox)."
             exit 0
           fi
-          npx --yes web-ext@10 sign --channel unlisted --source-dir extension --artifacts-dir dist-signed --approval-timeout 3600000 \
-            --ignore-files "test" "test/**" "README.md"
+          npx --yes web-ext@10 sign --channel unlisted --source-dir dist/firefox --artifacts-dir dist-signed --approval-timeout 3600000
           cp dist-signed/*.xpi w2s-stickers.xpi
       - uses: actions/upload-artifact@v4
         with:
@@ -130,10 +130,12 @@ jobs:
             unzip -q "parts/app-${os}/app-${os}.zip" -d "$d"
             mv "$d/w2s-stickers" "$d/W2S-Stickers"
             cp parts/extension/w2s-stickers.xpi "$d/"
+            cp -r parts/chrome-extension/chrome-extension "$d/chrome-extension"
             cp packaging/LEEME.txt "$d/LEEME.txt"
             (cd "$d" && zip -qr "../release/${d}.zip" .)
           done
           cp parts/extension/w2s-stickers.xpi release/w2s-stickers-${tag}.xpi
+          cp parts/chrome-extension/chrome-extension.zip release/w2s-stickers-${tag}-chrome.zip
           ls -la release
       - uses: softprops/action-gh-release@v2
         with:

@@ -457,6 +457,28 @@ def test_setup_check_detects_addon_and_xpi(tmp_path):
     (tmp_path / "w2s-stickers.xpi").write_bytes(b"x")
     assert sc.find_xpi([tmp_path]).endswith("w2s-stickers.xpi") and sc.find_xpi([tmp_path / "nope"]) is None
 
+
+def test_extension_builds_for_firefox_and_chrome_from_shared_code(tmp_path):
+    import json
+    import subprocess
+    import zipfile
+    root = Path(__file__).resolve().parents[2]
+    ff = tmp_path / "firefox"
+    subprocess.run([sys.executable, str(root / "extension" / "build.py"), "firefox", "9.8.7", str(ff)], check=True, capture_output=True)
+    fm = json.loads((ff / "manifest.json").read_text(encoding="utf-8"))
+    assert fm["manifest_version"] == 2 and fm["version"] == "9.8.7" and (ff / "icons" / "icon-48.png").is_file()
+    assert fm["browser_specific_settings"]["gecko"]["id"] == "w2s-stickers@alexceend.github.io"
+    out = tmp_path / "chrome-extension"
+    subprocess.run([sys.executable, str(root / "extension" / "build.py"), "chrome", "9.8.7", str(out)], check=True, capture_output=True)
+    m = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert m["manifest_version"] == 3 and m["version"] == "9.8.7"
+    assert m["background"] == {"service_worker": "background.js"} and "action" in m
+    assert m["host_permissions"] == ["https://web.whatsapp.com/*"]
+    for f in [*m["content_scripts"][0]["js"], "background.js", *m["icons"].values()]:
+        assert (out / f).is_file(), f
+    assert (out / "content.js").read_bytes() == (root / "extension" / "shared" / "content.js").read_bytes()
+    assert "manifest.json" in zipfile.ZipFile(tmp_path / "chrome-extension.zip").namelist()
+
 if __name__ == "__main__":
     import inspect
     import tempfile

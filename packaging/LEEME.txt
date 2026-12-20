@@ -4,16 +4,22 @@ W2S STICKERS  -  Pasa tus stickers de WhatsApp a Signal
 
 Necesitas 3 cosas (no hace falta instalar Python):
   - Signal Desktop, vinculado a tu móvil:  https://signal.org/download/
-  - Firefox (la extensión solo existe para Firefox, no Chrome):  https://www.mozilla.org/firefox/new/
-  - Esta aplicación y la extensión (w2s-stickers.xpi): vienen en esta carpeta; última versión en
+  - Firefox (lo más fácil) o Chrome/Edge/Brave:  https://www.mozilla.org/firefox/new/
+  - Esta aplicación y las extensiones (w2s-stickers.xpi y carpeta chrome-extension): vienen en esta carpeta; última versión en
     https://github.com/alexceend/w2s-stickers/releases/latest
 Al abrir la aplicación, la sección "Guía" marca con ✓/✗ lo que ya tienes y lo que falta, con botones
 para descargarlo o instalar la extensión.
 
-PASO 1 - Instala la extensión en Firefox (una sola vez)
+PASO 1 - Instala la extensión (una sola vez)
+  FIREFOX (lo más fácil):
   1. Abre Firefox.
   2. Arrastra el archivo  w2s-stickers.xpi  (está en esta carpeta) a la ventana de Firefox.
   3. Pulsa "Añadir" y acepta los permisos.
+  CHROME / EDGE / BRAVE:
+  1. Deja la carpeta  chrome-extension  (de esta misma carpeta) en un sitio fijo.
+  2. Abre chrome://extensions (edge://extensions, brave://extensions) y activa "Modo desarrollador".
+  3. Pulsa "Cargar descomprimida" y elige la carpeta  chrome-extension.
+  (Chrome puede avisar de "extensiones en modo desarrollador" al arrancar: cierra el aviso.)
 
 PASO 2 - Captura tus stickers desde WhatsApp Web
   1. Entra en https://web.whatsapp.com e inicia sesión. Pulsa F5 si ya la tenías abierta.

@@ -146,7 +146,7 @@ GUIDE = {
     True: [
         ("Cómo pasar tus stickers de WhatsApp a Signal", "h"),
         ("1  Instala la extensión en Firefox (una sola vez)", "s"),
-        ("Pulsa «Instalar» arriba (o arrastra w2s-stickers.xpi, que está junto a esta aplicación, a una ventana de Firefox) y pulsa «Añadir».", ""),
+        ("En Firefox: pulsa «Instalar» arriba (o arrastra w2s-stickers.xpi a una ventana de Firefox) y «Añadir». En Chrome/Edge/Brave: abre chrome://extensions, activa «Modo desarrollador», «Cargar descomprimida» y elige la carpeta chrome-extension.", ""),
         ("2  Captura tus stickers", "s"),
         ("Abre web.whatsapp.com (pulsa F5 si ya estaba abierto). Aparece un panel flotante «W2S sticker capture». "
          "Marca «Auto-capture», abre el selector de stickers (favoritos, recientes o un pack) o un chat y haz scroll: "
@@ -162,7 +162,7 @@ GUIDE = {
     False: [
         ("How to move your WhatsApp stickers to Signal", "h"),
         ("1  Install the add-on in Firefox (once)", "s"),
-        ("Click “Install” above (or drag w2s-stickers.xpi, next to this app, into a Firefox window) and click “Add”.", ""),
+        ("Firefox: click “Install” above (or drag w2s-stickers.xpi into a Firefox window) and “Add”. Chrome/Edge/Brave: open chrome://extensions, turn on “Developer mode”, “Load unpacked” and pick the chrome-extension folder.", ""),
         ("2  Capture your stickers", "s"),
         ("Open web.whatsapp.com (press F5 if it was already open). A floating “W2S sticker capture” panel appears. "
          "Tick “Auto-capture”, open the sticker picker (favorites, recents or a pack) or a chat and scroll: "
@@ -198,7 +198,9 @@ T.update({
     "up_inst_no": ("Ábrelo en Signal para instalarlo.", "Open it in Signal to install it."),
     "req_title": ("Antes de empezar necesitas:", "Before you start you need:"),
     "req_signal": ("Signal Desktop (vinculado a tu móvil)", "Signal Desktop (linked to your phone)"),
-    "req_firefox": ("Firefox", "Firefox"),
+    "req_firefox": ("Firefox (o Chrome, Edge, Brave)", "Firefox (or Chrome, Edge, Brave)"),
+    "req_chrome_ext": ("Extensión en Chrome/Edge/Brave: carga la carpeta «chrome-extension» (mira LEEME.txt)",
+                       "Chrome/Edge/Brave add-on: load the “chrome-extension” folder (see LEEME.txt)"),
     "req_addon": ("Extensión W2S en Firefox", "W2S add-on in Firefox"),
     "req_download": ("Descargar", "Download"),
     "req_install": ("Instalar", "Install"),
@@ -478,8 +480,14 @@ def gui(preselected=None):
                                                             root.after(6000, refresh_reqs)))
         elif r["firefox_cmd"] or r["firefox"]:
             actions["addon"] = (tr("req_download"), lambda: webbrowser.open(sc.URL_RELEASES))
+        browser_ok = bool(r["firefox"] or r["chromium"])
         for key, (lab, b) in reqs.items():
-            ok = bool(r[key])
+            ok = browser_ok if key == "firefox" else bool(r[key])
+            if key == "addon" and not r["firefox"] and r["chromium"]:
+                # Chrome-family add-ons are loaded by hand (developer mode); nothing to detect or install from here
+                lab.configure(text="•  " + tr("req_chrome_ext"), style="Sub.TLabel")
+                b.pack_forget()
+                continue
             lab.configure(text=("✓  " if ok else "✗  ") + names[key], style="Ok.TLabel" if ok else "Bad.TLabel")
             if ok or key not in actions or (key == "addon" and not r["firefox"]):
                 b.pack_forget()

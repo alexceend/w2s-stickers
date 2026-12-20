@@ -37,6 +37,29 @@ def find_firefox():
     return None
 
 
+def find_chromium():
+    """A Chrome-family browser (Chrome, Chromium, Edge, Brave), or None."""
+    for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "brave", "brave-browser",
+              "microsoft-edge", "microsoft-edge-stable"):
+        w = shutil.which(n)
+        if w:
+            return w
+    cands = []
+    if sys.platform == "win32":
+        for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            b = os.environ.get(env)
+            if b:
+                cands += [Path(b) / "Google/Chrome/Application/chrome.exe", Path(b) / "Microsoft/Edge/Application/msedge.exe",
+                          Path(b) / "BraveSoftware/Brave-Browser/Application/brave.exe"]
+    elif sys.platform == "darwin":
+        cands += [Path("/Applications/Google Chrome.app"), Path("/Applications/Microsoft Edge.app"),
+                  Path("/Applications/Brave Browser.app")]
+    for c in cands:
+        if c.exists():
+            return str(c)
+    return None
+
+
 def _profile_bases():
     home = Path.home()
     if sys.platform == "win32":
@@ -92,5 +115,5 @@ def check_all(signal_finder=None):
         import signal_import
         signal_finder = signal_import.find_signal
     ff = find_firefox()
-    return {"signal": bool(signal_finder()), "firefox": bool(ff or firefox_has_profile()),
+    return {"signal": bool(signal_finder()), "firefox": bool(ff or firefox_has_profile()), "chromium": bool(find_chromium()),
             "firefox_cmd": ff, "addon": addon_installed(), "xpi": find_xpi()}

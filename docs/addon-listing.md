@@ -2,7 +2,7 @@
 
 **Name:** W2S Sticker Capture
 
-**Icon:** `extension/icons/icon-128.png` (master: `docs/icon-master.png`)
+**Icon:** `extension/shared/icons/icon-128.png` (master: `docs/icon-master.png`)
 
 **Category:** Social & Communication · **Tags:** whatsapp, signal, stickers, export, animated
 

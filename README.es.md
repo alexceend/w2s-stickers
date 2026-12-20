@@ -13,7 +13,7 @@ Pasa tus stickers de WhatsApp (estáticos **y animados**) a un pack de stickers 
 | Qué | Para qué | Dónde |
 |---|---|---|
 | **Signal Desktop** (vinculado a tu móvil) | recibe el pack | <https://signal.org/download/> |
-| **Firefox** + la extensión **W2S** | captura los stickers de WhatsApp Web (la extensión solo existe para Firefox, no para Chrome) | <https://www.mozilla.org/firefox/new/> · la extensión (`.xpi`) viene en la descarga de abajo |
+| **Firefox** (lo más fácil) o **Chrome / Edge / Brave** + la extensión **W2S** | captura los stickers de WhatsApp Web | <https://www.mozilla.org/firefox/new/> · las dos extensiones vienen en la descarga de abajo |
 | **La aplicación W2S Stickers** | convierte y sube el pack | [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest) |
 
 No hace falta instalar Python. Al abrir la aplicación, la sección **Guía** te dice qué de esto ya tienes (✓) y qué falta (✗), con un botón para descargarlo o instalar la extensión.
@@ -24,11 +24,19 @@ Ve a [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest), 
 | Archivo | Para qué sirve |
 |---|---|
 | `w2s-stickers.xpi` | la extensión de Firefox |
+| `chrome-extension/` | la misma extensión para Chrome / Edge / Brave (mira «Chrome, Edge, Brave» más abajo) |
 | `W2S-Stickers/` | la aplicación que convierte (`w2s-stickers.exe` en Windows) |
 | `LEEME.txt` | estas instrucciones, en corto |
 
 ### 2. Instala la extensión (una sola vez)
-Arrastra `w2s-stickers.xpi` a una ventana de Firefox y pulsa **Añadir**.
+**Firefox:** arrastra `w2s-stickers.xpi` a una ventana de Firefox y pulsa **Añadir** (o pulsa **Instalar** en la Guía de la app).
+
+**Chrome, Edge o Brave:** la versión de Chrome no está en la tienda de Chrome, así que se carga a mano:
+1. Deja la carpeta `chrome-extension` del zip en un sitio fijo (Chrome la lee de ahí cada vez).
+2. Abre `chrome://extensions` (`edge://extensions`, `brave://extensions`) y activa **Modo desarrollador**.
+3. Pulsa **Cargar descomprimida** y elige la carpeta `chrome-extension`.
+
+Chrome puede avisar al arrancar de «extensiones en modo desarrollador»: cierra el aviso.
 
 ### 3. Captura tus stickers
 1. Abre <https://web.whatsapp.com> (pulsa **F5** si ya la tenías abierta). Aparece un panel flotante **W2S sticker capture**: se mueve arrastrando su barra superior y el botón de la extensión en la barra de Firefox lo oculta o lo muestra.
@@ -54,7 +62,7 @@ Los emojis los elige solo una IA pequeña que corre en tu equipo: la primera vez
 *Alternativa manual:* en Signal Desktop, **Archivo → Crear/subir pack de stickers** (pulsa Alt si no ves el menú), arrastra los `.png` y elige un emoji para cada uno; `PASOS-SIGNAL.txt` lista los sugeridos.
 
 ## Cómo funciona
-- La extensión (`extension/`) solo lee las imágenes que WhatsApp Web ya ha descifrado en tu pestaña; no envía nada a ningún sitio.
+- La extensión (`extension/`, el mismo código para Firefox y Chrome) solo lee las imágenes que WhatsApp Web ya ha descifrado en tu pestaña; no envía nada a ningún sitio.
 - El conversor (`converter/`) ajusta tamaño, fps y colores de los animados para cumplir el límite de Signal (APNG, ≤ 300 KB, ≤ 3 s) y valida el resultado con las mismas reglas que Signal Desktop.
 - Emojis: Signal los pide uno por sticker. La app los elige con un modelo pequeño (CLIP, local); `converter/emoji_suggest.py` lo hace también por línea de comandos. Subida por línea de comandos: `python3 converter/signal_import.py CARPETA-SIGNAL` (`--dry-run` para probar sin subir).
 

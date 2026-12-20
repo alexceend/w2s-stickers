@@ -4,7 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
-const L = require("../lib.js");
+const L = require("../shared/lib.js");
 
 function riff(chunks) {
   const body = Buffer.concat([Buffer.from("WEBP"), ...chunks]);

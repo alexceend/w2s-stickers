@@ -1,17 +1,19 @@
 > **Usuarios:** no hace falta nada de esto. Descarga el `.xpi` firmado de la página de Releases y arrástralo a Firefox. Lo de abajo es para desarrollo (complemento temporal).
 
-# W2S Sticker Capture (Firefox)
+# W2S Sticker Capture (Firefox and Chrome/Edge/Brave)
+
+Layout: `shared/` (the code, once) · `firefox/manifest.json` · `chrome/manifest.json` (Manifest V3) · `build.py` assembles an add-on: `python3 build.py firefox dev ../dist/firefox` or `python3 build.py chrome dev ../dist/chrome`.
 
 Capture-only extension: reads the stickers WhatsApp Web already decrypted (`blob:` images) and exports a ZIP (`stickers/001.webp...` + `meta.json`) for `../converter`.
 
 ## Manual test
-1. Firefox: `about:debugging` -> This Firefox -> Load Temporary Add-on -> pick `extension/manifest.json`.
+1. Firefox: build it (see above), then `about:debugging` -> This Firefox -> Load Temporary Add-on -> pick `dist/firefox/manifest.json`. Chrome/Edge/Brave: `chrome://extensions` -> Developer mode -> Load unpacked -> `dist/chrome`.
 2. Open an already logged-in https://web.whatsapp.com chat that shows stickers (reload the tab after loading the add-on). Use the green panel bottom-right: Scan stickers, tick the ones you want, set title/author, Export ZIP.
 3. Run the converter on the downloaded `w2s-stickers.zip` (see `../converter`).
 
 The panel reports counts of blob imgs, non-WebP ones, and sticker-sized `<video>`/`<canvas>` elements (animated stickers may not be `<img>`; unverified). Fetch errors are shown in the panel.
 
-Tests: `node test/test.js` (needs `unzip`, `python3`). Lint: `npx web-ext lint --source-dir .`
+Tests: `node test/test.js` (needs `unzip`, `python3`). Lint: `npx web-ext lint --source-dir ../dist/firefox`
 
 > **Importante:** tras cargar el complemento temporal, **recarga la pestaña de WhatsApp Web** (F5). Firefox solo inyecta content scripts en páginas cargadas después de instalarlo (comprobado en pruebas).
 

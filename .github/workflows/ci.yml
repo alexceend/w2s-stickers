@@ -21,4 +21,6 @@ jobs:
         with:
           node-version: "20"
       - run: node extension/test/test.js
-      - run: npx --yes web-ext@10 lint --source-dir extension
+      - run: python3 extension/build.py firefox 0.0.0 dist/firefox
+      - run: python3 extension/build.py chrome 0.0.0 dist/chrome
+      - run: npx --yes web-ext@10 lint --source-dir dist/firefox

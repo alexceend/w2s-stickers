@@ -1,7 +1,7 @@
 # w2s-stickers: WhatsApp Web -> Signal sticker pack
 
 ## Arquitectura
-1. `extension/` (Firefox, capture-only): captura los stickers que WhatsApp Web ya descifró (`blob:` URLs) y exporta un ZIP.
+1. `extension/` (Firefox y Chrome/Edge/Brave: `shared/` + un manifest por navegador; capture-only): captura los stickers que WhatsApp Web ya descifró (`blob:` URLs) y exporta un ZIP.
 2. `converter/` (Python, Pillow): convierte el ZIP/carpeta a un pack compatible con Signal (PNG / APNG) + `manifest.json`.
 3. Subida: arrastrar la carpeta a Signal Desktop (File > Create/Upload Sticker Pack) o `signal-cli uploadStickerPack manifest.json`.
 
