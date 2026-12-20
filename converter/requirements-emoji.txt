@@ -1,0 +1,5 @@
+onnxruntime
+tokenizers<1
+numpy
+pillow
+huggingface_hub   # only for --download

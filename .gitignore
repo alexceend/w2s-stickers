@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# Node / web-ext
+node_modules/
+web-ext-artifacts/
+# Working data: never commit exported stickers or converted packs
+*.zip
+*.webp
+!converter/tests/**/*.webp
+out/
+output/
+emojis.json
+sheet*.png
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/

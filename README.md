@@ -1,0 +1,84 @@
+# w2s-stickers
+
+Turn your **WhatsApp Web** stickers (static *and* animated) into a **Signal** sticker pack.
+
+> Unofficial tool. Not affiliated with, endorsed by, or sponsored by WhatsApp/Meta or Signal. It only reads what
+> your own logged-in WhatsApp Web tab has already decrypted and rendered; it never touches WhatsApp's protocol or
+> servers. Sticker artwork belongs to its creators: only convert stickers you have the right to use, and check
+> WhatsApp's and Signal's terms before bulk use. *(Spanish docs: [README.es.md](README.es.md).)*
+
+```
+web.whatsapp.com ──► Firefox add-on ──► w2s-stickers.zip ──► converter (Python) ──► PNG/APNG + manifest.json ──► Signal
+   (your tab)        capture only        raw .webp + meta.json   fits Signal's limits        (Desktop or signal-cli)
+```
+
+## 1. Capture (Firefox add-on, `extension/`)
+
+1. `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → `extension/manifest.json`.
+2. **Reload your WhatsApp Web tab (F5)**: Firefox only injects content scripts into pages loaded after the add-on.
+3. A floating, draggable, translucent panel appears (Catppuccin Mocha/Latte, follows WhatsApp's theme). The toolbar
+   button shows/hides it.
+4. Tick **Auto-capture while I scroll**, open the sticker picker (favorites, recents, each pack) or a chat and scroll;
+   stickers are collected as they render. *Scan stickers* grabs whatever is on screen right now.
+5. Optionally type an emoji under each thumbnail, set title/author, press **Export ZIP** →
+   `<title>-<author>-w2s-stickers.zip` (raw `.webp` bytes + `meta.json`).
+
+## 2. Convert (`converter/`, Python 3.10+, Pillow)
+
+```bash
+pip install -r requirements.txt
+python3 converter/w2s_convert.py my-w2s-stickers.zip out/ --title "My pack" --author me
+python3 converter/validate.py out/
+```
+
+* Static → PNG. Animated → **APNG**, looping forever, ≤ 3 s, ≤ 300 KiB (Signal's limits). A lossless 512×512 APNG can
+  be several MB, so the converter searches the best combination of canvas size (64–512 px, square), frame rate
+  (prefers ≥ 8 fps) and palette (128/64/32 colors) that fits. `out/report.json` shows what was chosen per sticker.
+* Untrusted-input hardening: zip path traversal, size/frame/pixel limits, symlinks, corrupt members (one bad sticker
+  never aborts the pack). Conversion runs in parallel (`W2S_JOBS`, default 4).
+* `validate.py` also applies a port of Signal Desktop 8.36's own sticker-creator APNG checks.
+
+### Emojis (Signal wants exactly one per sticker)
+
+WhatsApp Web does not expose them. Options, in order of precedence: `--emoji-map emojis.json` (keys = output
+numbers `001`…, as printed by `label_sheet.py`, or source names) > `meta.json` > WhatsApp's own EXIF `emojis` (rarely
+present) > `--default-emoji`.
+
+* **Automatic, local, tiny AI (optional):** `converter/emoji_suggest.py` compares each sticker with ~160 emojis using
+  CLIP ViT-B/32 (quantized ONNX, ~155 MB, CPU only, MIT license; model by OpenAI, ONNX export by Xenova on Hugging
+  Face). It is downloaded once on `--download`, pinned to a repo commit and SHA-256 verified; nothing is uploaded.
+  ```bash
+  python3 -m venv .venv && .venv/bin/pip install -r converter/requirements-emoji.txt
+  .venv/bin/python converter/emoji_suggest.py out/ emojis.json --download
+  python3 converter/w2s_convert.py my-w2s-stickers.zip out/ --emoji-map emojis.json
+  ```
+  Measured on 19 real stickers: good with animals/objects/scenes, weaker with emotions and memes, so it prints the
+  top-3 candidates with percentages for manual correction.
+* **Manual:** `python3 converter/label_sheet.py out/ sheet.png` makes a numbered contact sheet to label by eye.
+
+## 3. Upload to Signal
+
+* **Signal Desktop:** *File → Create/Upload Sticker Pack*, drag the files from `out/` in, and pick an emoji for each
+  (Desktop's creator cannot import `manifest.json`).
+* **signal-cli:** `signal-cli uploadStickerPack out/manifest.json` (uses the emojis in the manifest).
+
+Packs **cannot be edited or deleted after upload**, so try a throwaway pack first (one static + one animated) and
+check it on your phone.
+
+## Status / limitations
+
+* Tested: converter (fixtures, adversarial inputs, real WhatsApp Web exports), add-on logic in real Firefox 161
+  against a page reproducing WhatsApp Web's DOM, and on the author's own WhatsApp Web session.
+* WhatsApp Web's markup changes without notice; the add-on relies on `[data-testid="sticker-container"]` and
+  `img[src^="blob:"]`, and shows a clear message when it finds nothing.
+* The upload step itself is not automated. Firefox only (Manifest V2 add-on, loaded temporarily).
+
+## Development
+
+```bash
+python3 converter/tests/test_converter.py     # converter tests (Pillow only)
+node extension/test/test.js                   # add-on library tests (needs `unzip`)
+npx web-ext lint --source-dir extension       # add-on lint
+```
+
+MIT licensed, see [LICENSE](LICENSE).
