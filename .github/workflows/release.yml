@@ -57,6 +57,9 @@ jobs:
   extension:
     name: Firefox add-on
     runs-on: ubuntu-latest
+    # The AMO signing keys live in a GitHub *environment* of this name (Settings > Environments).
+    # Repository-level secrets with the same names also work (environment jobs can read both).
+    environment: AMO_JWT_ISSUER
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -76,7 +79,8 @@ jobs:
       - run: npx --yes web-ext@10 lint --source-dir extension
       - name: Build unsigned zip
         run: npx --yes web-ext@10 build --source-dir extension --artifacts-dir dist-unsigned --ignore-files "test" "test/**" "README.md"
-      - name: Sign with AMO (unlisted) when the keys are configured
+      - name: Sign with AMO (unlisted) on release tags only (AMO never signs the same version twice)
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
