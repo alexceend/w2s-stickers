@@ -1,31 +1,55 @@
-> English documentation: [README.md](README.md). Esta es la versión en español (notas de desarrollo).
+> English documentation: [README.md](README.md). Esta es la versión en español.
 
 # w2s-stickers
 
-WhatsApp Web -> Signal sticker pack (static + animated).
+Pasa tus stickers de WhatsApp (estáticos **y animados**) a un pack de stickers de **Signal**.
 
-1. **Capture** (Firefox): load `extension/` (about:debugging -> This Firefox -> Load Temporary Add-on -> `extension/manifest.json`), open a chat with stickers on web.whatsapp.com, use the floating panel: Scan stickers -> select -> Export ZIP. Only rendered messages are scanned; scroll and scan again to collect more. See `extension/README.md`.
-2. **Convert**: `python3 converter/w2s_convert.py w2s-stickers.zip out/ --default-emoji 😀 --title "My pack" --author me` then `python3 converter/validate.py out/`.
-   Output: 512x512 PNG/APNG (<=300 KiB, <=3 s) + `manifest.json`.
-3. **Upload**: Signal Desktop (File > Create/Upload Sticker Pack, drag in `out/*.png`, set emoji) or `signal-cli uploadStickerPack out/manifest.json`.
+[![CI](https://github.com/alexceend/w2s-stickers/actions/workflows/ci.yml/badge.svg)](https://github.com/alexceend/w2s-stickers/actions/workflows/ci.yml)
 
-Status: converter tested (fixtures + adversarial inputs). Extension passes lint/unit tests; the DOM assumptions come from a pasted WhatsApp Web snippet (animated = hidden `<img blob:>` + `<canvas>` inside `[data-testid="sticker-container"]`), but it has not run against the live page. WhatsApp's emoji per sticker is not exposed, so a default emoji is used. See `PLAN.md`.
+## Tutorial (sin saber programar)
 
-> **Importante:** tras cargar el complemento temporal, **recarga la pestaña de WhatsApp Web** (F5). Firefox solo inyecta content scripts en páginas cargadas después de instalarlo (comprobado en pruebas).
+Necesitas **Firefox** (con WhatsApp Web) y **Signal Desktop**. No hace falta instalar Python.
 
-> **Listas del selector de stickers:** WhatsApp solo carga los stickers visibles. Activa **Auto-capture while I scroll** en el panel, abre el selector (favoritos, recientes, cada pack) y haz scroll por cada lista; se recogen solos. Luego *Export ZIP*.
+### 1. Descarga
+Ve a [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest), baja `w2s-stickers-vX.Y.Z-windows.zip` (o `-linux.zip`) y descomprímelo. Dentro hay:
 
-> **Panel:** es flotante y semitransparente; arrástralo por la cabecera. El botón de la extensión en la barra de herramientas lo muestra/oculta (si la pestaña se abrió antes de cargar el complemento, el primer clic la recarga). El ZIP se guarda como `<título>-<autor>-w2s-stickers.zip`.
+| Archivo | Para qué sirve |
+|---|---|
+| `w2s-stickers.xpi` | la extensión de Firefox |
+| `W2S-Stickers/` | la aplicación que convierte (`w2s-stickers.exe` en Windows) |
+| `LEEME.txt` | estas instrucciones, en corto |
 
-> **Emojis (Signal pide uno por sticker):** WhatsApp Web no los expone. Opciones: (1) escribe el emoji en el campo bajo cada miniatura del panel antes de exportar; (2) etiqueta después: `python3 converter/label_sheet.py out/ hoja.png` genera una hoja numerada, escribe `emojis.json` (`{"001":"🔥","002":"😂"}`) y reconvierte con `--emoji-map emojis.json`. Un emoji inválido o más de uno se sustituye por `--default-emoji`.
+### 2. Instala la extensión (una sola vez)
+Arrastra `w2s-stickers.xpi` a una ventana de Firefox y pulsa **Añadir**.
 
-> **Calidad vs. tope de 300 KiB:** un APNG sin pérdida de 512×512 puede pesar varios MB, así que el conversor busca (por bisección) la mejor combinación de tamaño de lienzo (64–512 px, cuadrado), fps (prefiere ≥8) y paleta (128/64/32 colores) que quepa. `report.json` dice qué eligió por sticker. Con tus datos reales: 19 stickers en ~14 s; los animados suelen salir entre 128 y 460 px y 3–15 fps.
-> **Subida a Signal:** las reglas del creador de Signal Desktop 8.36 (APNG cuadrado 10–512 px, ≤307200 bytes, bucle infinito, `acTL` antes de `IDAT`) están portadas a `validate.py`. Eso NO es una subida: prueba primero un pack desechable (1 estático + 1 animado) y míralo en el móvil; los packs no se pueden editar ni borrar. Los emojis del `manifest.json` solo los usa `signal-cli`; en Signal Desktop se asignan a mano en su creador.
+### 3. Captura tus stickers
+1. Abre <https://web.whatsapp.com> (pulsa **F5** si ya la tenías abierta). Aparece un panel flotante **W2S sticker capture**: se mueve arrastrando su barra superior y el botón de la extensión en la barra de Firefox lo oculta o lo muestra.
+2. Marca **Auto-capture**, abre el selector de stickers (favoritos, recientes o cualquier pack) o un chat, y **haz scroll**: verás aparecer las miniaturas.
+3. Escribe el nombre del pack y el autor, y pulsa **Export ZIP**. Se guarda `nombre-autor-w2s-stickers.zip` en Descargas.
 
-> **Emojis automáticos (IA local pequeña):** `converter/emoji_suggest.py` compara cada sticker con ~160 emojis usando CLIP ViT-B/32 cuantizado en ONNX (~155 MB, CPU, sin GPU, nada sale de tu máquina salvo la descarga única del modelo).
-> ```
-> python3 -m venv .venv && .venv/bin/pip install -r converter/requirements-emoji.txt
-> .venv/bin/python converter/emoji_suggest.py out/ emojis.json --download      # 19 stickers en ~3 s
-> python3 converter/w2s_convert.py w2s-stickers.zip out/ --emoji-map emojis.json
-> ```
-> Precisión medida con 19 stickers reales: acierta bien animales, objetos y escenas (lobo, perro, atardecer, espada), y falla más en emociones y memes (un coche destrozado salió 😡, un gato con corazón salió 🐱). Imprime las 3 mejores opciones con su porcentaje para corregir a mano las dudosas.
+### 4. Conviértelos
+1. Abre `W2S-Stickers/w2s-stickers` (doble clic). La ventana tiene una pestaña **Guía** con estos mismos pasos.
+2. En **Convertir**, pulsa **Elegir ZIP…**, selecciona el ZIP del paso anterior y pulsa **Convertir**.
+3. Al terminar se abre una carpeta con los stickers listos (`001.png`, `002.png`…) y un `PASOS-SIGNAL.txt`.
+
+> Windows puede avisar «Windows protegió su PC» porque la app no está firmada digitalmente: pulsa **Más información → Ejecutar de todos modos**.
+
+### 5. Súbelos a Signal
+En Signal Desktop: **Archivo → Crear/Subir pack de stickers**. Arrastra todos los `.png`, elige un emoji para cada uno, pon título y autor y sube.
+
+⚠️ Los packs **no se pueden editar ni borrar**. Prueba primero con 2 stickers y míralos en el móvil.
+
+## Cómo funciona
+- La extensión (`extension/`) solo lee las imágenes que WhatsApp Web ya ha descifrado en tu pestaña; no envía nada a ningún sitio.
+- El conversor (`converter/`) ajusta tamaño, fps y colores de los animados para cumplir el límite de Signal (APNG, ≤ 300 KB, ≤ 3 s) y valida el resultado con las mismas reglas que Signal Desktop.
+- Emojis: Signal los pide uno por sticker. Por defecto se usa 😀; `converter/emoji_suggest.py` puede proponerlos con un modelo pequeño (CLIP) que se descarga aparte.
+
+## Para desarrolladores
+```bash
+pip install -r requirements.txt
+python3 converter/w2s_convert.py w2s-stickers.zip out/ --title "Mi pack" --author yo
+python3 converter/validate.py out/
+python3 converter/w2s_app.py            # abre la ventana
+python3 converter/tests/test_converter.py && node extension/test/test.js
+```
+Más detalle en [README.md](README.md), `extension/README.md` y `PLAN.md`. Licencia MIT.

@@ -23,10 +23,14 @@ Download `w2s-stickers-vX.Y.Z-windows.zip` (or `-linux.zip`) from the
 | `W2S-Stickers/` | the converter app (double-click `w2s-stickers.exe`; no Python needed) |
 | `LEEME.txt` | step-by-step instructions (Spanish + English) |
 
-1. Drag `w2s-stickers.xpi` into Firefox → *Add*.
-2. Open WhatsApp Web, tick **Auto-capture**, scroll through your stickers, **Export ZIP**.
-3. Run `w2s-stickers`, choose that ZIP, **Convert**. A folder with the Signal-ready files opens.
-4. Signal Desktop → *File → Create/Upload Sticker Pack* → drag the PNGs in, pick emojis.
+### Step by step
+
+1. **Install the add-on (once).** Drag `w2s-stickers.xpi` into a Firefox window and click **Add**.
+2. **Capture.** Open <https://web.whatsapp.com> (press **F5** if it was already open). A floating **W2S sticker capture** panel appears (drag its title bar to move it; the toolbar button hides/shows it). Tick **Auto-capture**, open the sticker picker (favorites, recents or any pack) or a chat, and **scroll**: thumbnails appear. Enter a pack name and author, then click **Export ZIP** (saved to Downloads as `name-author-w2s-stickers.zip`).
+3. **Convert.** Double-click `W2S-Stickers/w2s-stickers` (`.exe` on Windows). The window has a **Guide** tab with these same steps. In **Convert**, click **Choose ZIP…**, pick the ZIP and click **Convert**. A folder with Signal-ready files (`001.png`…) opens, plus a `PASOS-SIGNAL.txt`.
+4. **Upload.** Signal Desktop → *File → Create/Upload Sticker Pack* → drag all the PNGs in, pick an emoji for each, set title and author.
+
+> Signal packs **cannot be edited or deleted** after upload: try a 2-sticker pack first and check it on your phone.
 
 (Windows SmartScreen may warn because the app is not code-signed: *More info → Run anyway*.)
 
