@@ -22,11 +22,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt pyinstaller
+      - run: pip install -r requirements.txt -r converter/requirements-emoji.txt pyinstaller
       - name: Freeze (onedir, windowed)
         run: >
           pyinstaller --noconfirm --clean --onedir --windowed --name w2s-stickers
-          --paths converter converter/w2s_app.py
+          --paths converter --collect-all onnxruntime --collect-submodules tokenizers
+          --hidden-import emoji_suggest --hidden-import emoji_labels --hidden-import signal_import
+          --hidden-import websocket converter/w2s_app.py
       - name: Smoke test the FROZEN app headless on generated fixtures
         shell: python
         run: |
@@ -42,6 +44,10 @@ jobs:
           # A --windowed exe on Windows has no console, so judge by exit code + files, not by stdout.
           rc = subprocess.run([str(exe), "--convert", "smoke/in.zip", "smoke/out"], timeout=600).returncode
           print("frozen exit code", rc)
+          assert rc == 0, rc
+          # The emoji model's libraries must load INSIDE the frozen app (the model itself is downloaded at first use).
+          rc = subprocess.run([str(exe), "--selftest"], timeout=300).returncode
+          print("frozen selftest exit code", rc)
           assert rc == 0, rc
           subprocess.run([sys.executable, "converter/validate.py", "smoke/out"], check=True)
       - name: Package

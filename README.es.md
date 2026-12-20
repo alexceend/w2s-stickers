@@ -34,29 +34,22 @@ Arrastra `w2s-stickers.xpi` a una ventana de Firefox y pulsa **Añadir**.
 
 > Windows puede avisar «Windows protegió su PC» porque la app no está firmada digitalmente: pulsa **Más información → Ejecutar de todos modos**.
 
-### 5. Súbelos a Signal
-En Signal Desktop: **Archivo → Crear/Subir pack de stickers**. Arrastra todos los `.png`, elige un emoji para cada uno, pon título y autor y sube.
+### 5. Súbelos a Signal (automático)
+1. Cierra **Signal Desktop del todo** (también el icono de la bandeja).
+2. En la app, tras convertir, pulsa **Subir a Signal**. Te enseña el pack con los emojis y te avisa de que no se podrá editar ni borrar; si aceptas, la app abre Signal en modo local, sube el pack con los emojis ya puestos, copia el enlace de instalación al portapapeles y vuelve a abrir Signal. No hay que arrastrar nada ni elegir emojis a mano.
 
-⚠️ Los packs **no se pueden editar ni borrar**. Prueba primero con 2 stickers y míralos en el móvil.
+⚠️ Los packs **no se pueden editar ni borrar**. Prueba primero con 2 stickers.
 
-### Emojis automáticos (opcional, avanzado)
-El creador de Signal Desktop obliga a elegir el emoji de cada sticker a mano y no tiene opción para hacerlo en bloque. Lo único automático es subir el pack con [`signal-cli`](https://github.com/AsamK/signal-cli), que lee los emojis de `manifest.json`:
+Los emojis los elige solo una IA pequeña que corre en tu equipo: la primera vez descarga el modelo (~155 MB, con comprobación de integridad). Acierta bien con animales, objetos y escenas y peor con emociones o memes.
 
-```bash
-# 1. emojis sugeridos por una IA pequeña local (CLIP, ~155 MB la primera vez), escritos en el manifest
-pip install -r converter/requirements-emoji.txt
-python3 converter/emoji_suggest.py CARPETA-SIGNAL emojis.json --download --apply
-# 2. vincula signal-cli a tu cuenta (una vez; escanea el QR en Signal del móvil: Ajustes → Dispositivos vinculados)
-signal-cli link -n w2s
-# 3. sube el pack: imprime el enlace para instalarlo
-signal-cli -a +TUNUMERO uploadStickerPack CARPETA-SIGNAL/manifest.json
-```
-Los emojis sugeridos aciertan bien en animales, objetos y escenas y peor en emociones y memes; revisa la lista que imprime el paso 1. Los packs no se pueden editar ni borrar.
+> Cómo funciona: Signal Desktop se arranca con un puerto de depuración solo local (`127.0.0.1`) y el pack se entrega, cifrado, a la misma función de subida que usa el creador de stickers de Signal. Requiere Signal Desktop vinculado a tu móvil; no se lee ni se guarda ninguna contraseña. Mientras Signal está abierto así, cualquier programa de tu equipo podría hablar con él, por eso la app cierra esa instancia en cuanto termina.
+
+*Alternativa manual:* en Signal Desktop, **Archivo → Crear/subir pack de stickers** (pulsa Alt si no ves el menú), arrastra los `.png` y elige un emoji para cada uno; `PASOS-SIGNAL.txt` lista los sugeridos.
 
 ## Cómo funciona
 - La extensión (`extension/`) solo lee las imágenes que WhatsApp Web ya ha descifrado en tu pestaña; no envía nada a ningún sitio.
 - El conversor (`converter/`) ajusta tamaño, fps y colores de los animados para cumplir el límite de Signal (APNG, ≤ 300 KB, ≤ 3 s) y valida el resultado con las mismas reglas que Signal Desktop.
-- Emojis: Signal los pide uno por sticker. Por defecto se usa 😀; `converter/emoji_suggest.py` puede proponerlos con un modelo pequeño (CLIP) que se descarga aparte.
+- Emojis: Signal los pide uno por sticker. La app los elige con un modelo pequeño (CLIP, local); `converter/emoji_suggest.py` lo hace también por línea de comandos. Subida por línea de comandos: `python3 converter/signal_import.py CARPETA-SIGNAL` (`--dry-run` para probar sin subir).
 
 ## Para desarrolladores
 ```bash

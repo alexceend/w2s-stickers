@@ -28,7 +28,10 @@ Download `w2s-stickers-vX.Y.Z-windows.zip` (or `-linux.zip`) from the
 1. **Install the add-on (once).** Drag `w2s-stickers.xpi` into a Firefox window and click **Add**.
 2. **Capture.** Open <https://web.whatsapp.com> (press **F5** if it was already open). A floating **W2S sticker capture** panel appears (drag its title bar to move it; the toolbar button hides/shows it). Tick **Auto-capture**, open the sticker picker (favorites, recents or any pack) or a chat, and **scroll**: thumbnails appear. Enter a pack name and author, then click **Export ZIP** (saved to Downloads as `name-author-w2s-stickers.zip`).
 3. **Convert.** Double-click `W2S-Stickers/w2s-stickers` (`.exe` on Windows). The window has a **Guide** tab with these same steps. In **Convert**, click **Choose ZIP…**, pick the ZIP and click **Convert**. A folder with Signal-ready files (`001.png`…) opens, plus a `PASOS-SIGNAL.txt`.
-4. **Upload.** Signal Desktop → *File → Create/Upload Sticker Pack* → drag all the PNGs in, pick an emoji for each, set title and author.
+   The first time, the app downloads a small emoji model (~155 MB, checksum-verified, runs locally) and **picks an emoji for every sticker automatically**.
+4. **Upload.** Quit Signal Desktop completely (tray icon too), then click **Upload to Signal**. The app opens Signal in local mode, uploads the pack with the emojis already set, copies the install link to your clipboard and reopens Signal. Nothing to drag, nothing to pick by hand. (Manual alternative: *File → Create/upload sticker pack* in Signal Desktop.)
+
+> How it works: Signal Desktop is started with a debugging port bound to `127.0.0.1` and the pack is handed, encrypted, to the same upload function Signal's own sticker creator uses. It needs Signal Desktop linked to your phone; no password is read or stored. While the app has Signal open in this mode any program on your computer could talk to it, so the app closes that instance as soon as the upload ends.
 
 > Signal packs **cannot be edited or deleted** after upload: try a 2-sticker pack first and check it on your phone.
 

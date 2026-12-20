@@ -1,1 +1,2 @@
 Pillow>=10
+websocket-client>=1.6

@@ -38,13 +38,34 @@ def default_model_dir():
     return Path(os.environ.get("W2S_CLIP_DIR", Path.home() / ".cache" / "w2s-stickers" / "clip"))
 
 
-def download(model_dir):
-    try:
-        from huggingface_hub import hf_hub_download
-    except ImportError:
-        raise SystemExit("error: --download needs `pip install huggingface_hub` (or place the files in the model dir manually)")
+def _sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def download(model_dir, log=print):
+    """Fetch the pinned model files (standard library only). Every file is checked against its SHA-256 before use."""
+    import shutil
+    import urllib.request
+    model_dir = Path(model_dir)
     for f in FILES:
-        hf_hub_download(REPO, f, revision=REVISION, local_dir=str(model_dir))
+        dest = model_dir / f
+        if dest.exists() and _sha256(dest) == SHA256[f]:
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".part")
+        log(f"Descargando {f} …")
+        req = urllib.request.Request(f"https://huggingface.co/{REPO}/resolve/{REVISION}/{f}", headers={"User-Agent": "w2s-stickers"})
+        with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as fh:
+            shutil.copyfileobj(r, fh, 1 << 20)
+        if _sha256(tmp) != SHA256[f]:
+            tmp.unlink()
+            raise RuntimeError(f"{f}: SHA-256 does not match the pinned value; download discarded")
+        tmp.replace(dest)
 
 
 def verify(model_dir):
@@ -132,6 +153,21 @@ def suggest(outdir, model_dir, top=3):
     return res
 
 
+def apply_to_manifest(outdir, res, only_if=None):
+    """Write suggested emojis into OUTDIR/manifest.json. only_if: replace just the entries whose current emoji equals it
+    (so emojis that came from the source pack are kept). Returns how many were written."""
+    mp = Path(outdir) / "manifest.json"
+    man = json.loads(mp.read_text("utf-8"))
+    n = 0
+    for st in man["stickers"]:
+        key = Path(st.get("file", "")).stem
+        if key in res and (only_if is None or st.get("emoji") in (None, "", only_if)):
+            st["emoji"] = res[key][0][0]
+            n += 1
+    mp.write_text(json.dumps(man, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    return n
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("outdir")
@@ -141,9 +177,11 @@ def main():
     ap.add_argument("--top", type=int, default=3)
     ap.add_argument("--apply", action="store_true", help="also write the emojis into OUTDIR/manifest.json")
     a = ap.parse_args()
-    if a.download and any(not (a.model_dir / f).exists() for f in FILES):
-        a.model_dir.mkdir(parents=True, exist_ok=True)
-        download(a.model_dir)
+    if a.download:
+        try:
+            download(a.model_dir)
+        except (OSError, RuntimeError) as e:
+            raise SystemExit(f"error: could not download the model: {e}")
     res = suggest(a.outdir, a.model_dir, a.top)
     if not res:
         raise SystemExit(f"error: no NNN.png files in {a.outdir}")
@@ -152,16 +190,7 @@ def main():
         print(k, "  ".join(f"{e} {p:.0%}" for e, p in v))
     print(f"{len(res)} stickers -> {a.dest}")
     if a.apply:
-        mp = Path(a.outdir) / "manifest.json"
-        man = json.loads(mp.read_text("utf-8"))
-        n = 0
-        for st in man["stickers"]:
-            key = Path(st.get("file", "")).stem
-            if key in res:
-                st["emoji"] = res[key][0][0]
-                n += 1
-        mp.write_text(json.dumps(man, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        print(f"{n} emojis written to {mp}")
+        print(f"{apply_to_manifest(a.outdir, res)} emojis written to {Path(a.outdir) / 'manifest.json'}")
 
 
 if __name__ == "__main__":

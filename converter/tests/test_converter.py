@@ -342,7 +342,7 @@ def test_app_headless_and_unique_dir(pack, tmp_path):
         for s in json.loads((root / "meta.json").read_text())["stickers"]:
             f.write(root / s["file"], s["file"])
     logs = []
-    ok, bad, problems, out = w2s_app.run_conversion(str(z), str(tmp_path / "o"), "T", "A", "\U0001F525", logs.append)
+    ok, bad, problems, out = w2s_app.run_conversion(str(z), str(tmp_path / "o"), "T", "A", "\U0001F525", logs.append, auto=False)
     assert (ok, bad, problems) == (4, 0, []) and (out / "PASOS-SIGNAL.txt").read_text("utf-8").count(".png") >= 4
     assert w2s_app.unique_dir(tmp_path / "o").name == "o-2"        # never overwrite a previous result
     assert w2s_app.main(["--convert", str(z), str(tmp_path / "h")]) == 0   # headless mode used by CI
@@ -356,6 +356,55 @@ def test_label_sheet(pack, tmp_path):
     from PIL import Image
     assert Image.open(dest).width >= 160
 
+
+
+def test_signal_import_page_and_pack():
+    """The page-side encryption round-trips (independent Node decrypt) and load_pack reads a converted folder."""
+    import shutil, subprocess, tempfile
+    import signal_import as si
+    d = Path(tempfile.mkdtemp(prefix="w2s_si_"))
+    try:
+        (d / "001.png").write_bytes(b"\x89PNG-one")
+        (d / "002.png").write_bytes(b"\x89PNG-two")
+        (d / "manifest.json").write_text(json.dumps({"title": "T", "author": "A", "stickers": [
+            {"file": "001.png", "emoji": "\U0001F408"}, {"file": "002.png"}]}), "utf-8")
+        t, a, items = si.load_pack(d)
+        assert (t, a) == ("T", "A") and items[0] == (b"\x89PNG-one", "\U0001F408") and items[1][1] == "\U0001F600"
+        (d / "manifest.json").write_text("{bad", "utf-8")
+        try:
+            si.load_pack(d)
+            raise AssertionError("bad manifest accepted")
+        except si.SignalError:
+            pass
+        assert isinstance(si.free_port(), int)
+        node = shutil.which("node")
+        if node:
+            (d / "page.js").write_text(si.PAGE_JS, "utf-8")
+            r = subprocess.run([node, str(HERE / "page_roundtrip.mjs"), str(d / "page.js")],
+                               capture_output=True, text=True, timeout=120)
+            assert r.returncode == 0 and "ROUNDTRIP OK" in r.stdout, r.stdout + r.stderr
+        else:
+            print("  (node not found: skipping the encryption round-trip)")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def test_apply_emojis_keeps_source_emojis():
+    import tempfile, shutil
+    try:
+        import emoji_suggest as es_mod  # needs numpy (optional dependency)
+    except ImportError:
+        print("  (numpy missing: skipping)")
+        return
+    d = Path(tempfile.mkdtemp(prefix="w2s_em_"))
+    try:
+        (d / "manifest.json").write_text(json.dumps({"title": "t", "author": "a", "stickers": [
+            {"file": "001.png", "emoji": "\U0001F600"}, {"file": "002.png", "emoji": "\U0001F525"}]}), "utf-8")
+        n = es_mod.apply_to_manifest(d, {"001": [("\U0001F408", .9)], "002": [("\U0001F436", .9)]}, only_if="\U0001F600")
+        st = json.loads((d / "manifest.json").read_text("utf-8"))["stickers"]
+        assert n == 1 and st[0]["emoji"] == "\U0001F408" and st[1]["emoji"] == "\U0001F525"
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
 
 if __name__ == "__main__":
     import inspect

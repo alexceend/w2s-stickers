@@ -4,8 +4,11 @@
   w2s-stickers                      -> window (pick the ZIP exported by the Firefox add-on)
   w2s-stickers pack.zip             -> window with that ZIP preselected (drag a ZIP onto the exe)
   w2s-stickers --convert IN OUT ... -> no window, same options as w2s_convert.py (used by CI)
+  w2s-stickers --suggest OUTDIR emojis.json [--apply] -> suggest emojis (see emoji_suggest.py)
+  w2s-stickers --upload OUTDIR      -> no window: upload a converted folder through Signal Desktop (see signal_import.py)
 """
 import io
+import json
 import locale
 import multiprocessing
 import os
@@ -75,13 +78,34 @@ def unique_dir(base):
     return p
 
 
-def run_conversion(zip_path, out_dir, title, author, emoji, log=print):
+def auto_emojis(out, default, log=print):
+    """Suggest one emoji per sticker with the small local CLIP model; keep emojis that came with the source pack.
+    Downloads the model (~155 MB, SHA-256 checked) the first time. Never fails the conversion: on any problem the
+    stickers simply keep the default emoji."""
+    try:
+        import emoji_suggest as es
+        mdir = es.default_model_dir()
+        if any(not (mdir / f).exists() for f in es.FILES):
+            log("Descargando el modelo de emojis (una sola vez, ~155 MB)…" if ES else "Downloading the emoji model (once, ~155 MB)…")
+            es.download(mdir, log=lambda m: None)
+        log("Eligiendo un emoji para cada sticker…" if ES else "Picking an emoji for each sticker…")
+        res = es.suggest(out, mdir)
+        n = es.apply_to_manifest(out, res, only_if=default)
+        log(f"{n} emojis" + (" asignados" if ES else " assigned"))
+    except (Exception, SystemExit) as e:  # SystemExit: emoji_suggest.load() reports a bad/missing model that way
+        log(("No pude elegir emojis solos (se usa el emoji por defecto): " if ES else "Could not pick emojis automatically (using the default): ") + str(e)[:160])
+
+
+def run_conversion(zip_path, out_dir, title, author, emoji, log=print, auto=True):
     """Convert + validate + write the next-steps file. Returns (converted, failed, problems, out_dir)."""
     import validate
     import w2s_convert as c
     out = unique_dir(out_dir)
     manifest, _report, failures = c.convert_pack(zip_path, out, default_emoji=emoji or "\U0001F600",
                                                  title=title or None, author=author or None)
+    if auto and manifest["stickers"]:
+        auto_emojis(out, emoji or "\U0001F600", log)
+        manifest = json.loads((out / "manifest.json").read_text("utf-8"))
     problems = validate.validate(out)
     table = "\n".join(f"  {s['file']}  {s['emoji']}" for s in manifest["stickers"])
     (out / "PASOS-SIGNAL.txt").write_text(NEXT_STEPS[ES].format(table=table), "utf-8")
@@ -131,8 +155,9 @@ GUIDE = {
         ("Ve a la pestaña «Convertir», elige ese ZIP y pulsa «Convertir». Al terminar se abre una carpeta con los "
          "PNG listos para Signal.", ""),
         ("4  Súbelos a Signal", "s"),
-        ("En Signal Desktop: Archivo → «Crear/Subir pack de stickers». Arrastra los PNG, elige un emoji para cada uno, "
-         "pon título y autor. Los packs no se pueden editar ni borrar: prueba antes con 2 stickers.", ""),
+        ("Pulsa «Subir a Signal» (aparece al terminar la conversión). La app abre Signal en modo local, sube el pack con "
+         "los emojis ya puestos y te da el enlace. Antes, cierra Signal del todo. Los packs no se pueden editar ni borrar: "
+         "prueba antes con 2 stickers.", ""),
     ],
     False: [
         ("How to move your WhatsApp stickers to Signal", "h"),
@@ -145,11 +170,28 @@ GUIDE = {
         ("3  Convert them", "s"),
         ("Go to the “Convert” tab, pick that ZIP and click “Convert”. A folder with Signal-ready PNGs opens.", ""),
         ("4  Upload to Signal", "s"),
-        ("In Signal Desktop: File → “Create/Upload Sticker Pack”. Drag the PNGs in, pick an emoji for each, set a title "
-         "and author. Packs cannot be edited or deleted: try 2 stickers first.", ""),
+        ("Click “Upload to Signal” (it appears when the conversion ends). The app opens Signal in local mode, uploads the "
+         "pack with the emojis already set and gives you the link. Quit Signal completely first. Packs cannot be edited "
+         "or deleted: try 2 stickers first.", ""),
     ],
 }
 T.update({
+    "upload": ("Subir a Signal", "Upload to Signal"),
+    "up_noexe": ("No encuentro Signal Desktop. Instálalo desde signal.org/download y vincúlalo con tu móvil.",
+                 "Signal Desktop was not found. Install it from signal.org/download and link it to your phone."),
+    "up_close": ("Signal está abierto. Ciérralo del todo (también el icono de la bandeja del sistema) y pulsa Reintentar.",
+                 "Signal is open. Quit it completely (also the system-tray icon) and press Retry."),
+    "up_confirm": ("Voy a subir a Signal el pack «{title}» de {author} ({n} stickers) con estos emojis:\n\n{emojis}\n\n"
+                   "• Cerraré Signal, lo abriré unos segundos en modo local y lo volveré a abrir.\n"
+                   "• Un pack subido NO se puede editar ni borrar.\n\n¿Subirlo ahora?",
+                   "I will upload the pack “{title}” by {author} ({n} stickers) to Signal with these emojis:\n\n{emojis}\n\n"
+                   "• Signal will be closed, opened briefly in local mode, then reopened.\n"
+                   "• An uploaded pack CANNOT be edited or deleted.\n\nUpload it now?"),
+    "up_done": ("Pack subido. El enlace está copiado al portapapeles:\n\n{link}\n\n{inst}",
+                "Pack uploaded. The link was copied to the clipboard:\n\n{link}\n\n{inst}"),
+    "up_inst": ("Ya aparece en Signal (Ajustes → Stickers). Compártelo para que otros lo instalen.",
+                "It should now appear in Signal (Settings → Stickers). Share the link so others can install it."),
+    "up_inst_no": ("Ábrelo en Signal para instalarlo.", "Open it in Signal to install it."),
     "tab_guide": ("Guía", "Guide"),
     "tab_conv": ("Convertir", "Convert"),
     "subtitle": ("De WhatsApp a Signal", "From WhatsApp to Signal"),
@@ -303,6 +345,41 @@ def gui(preselected=None):
                                                           author_var.get().strip(), emoji_var.get().strip()),)).start()
 
     btn.configure(command=go)
+    upbtn = ttk.Button(tab_conv, text=tr("upload"), style="Accent.TButton")
+
+    def do_upload():
+        import signal_import as si
+        out = state["out"]
+        exe = si.find_signal()
+        if not exe:
+            messagebox.showerror(tr("title"), tr("up_noexe"))
+            return
+        while si.signal_running():
+            if not messagebox.askretrycancel(tr("title"), tr("up_close")):
+                return
+        try:
+            t, a, items = si.load_pack(out)
+        except si.SignalError as e:
+            messagebox.showerror(tr("title"), str(e))
+            return
+        if not messagebox.askokcancel(tr("title"), tr("up_confirm").format(title=t, author=a, n=len(items),
+                                                                         emojis=" ".join(e for _, e in items))):
+            return
+        upbtn.configure(state="disabled")
+        btn.configure(state="disabled")
+
+        def work_up():
+            try:
+                r = si.upload_pack(out, exe=exe, log=lambda m: q.put(m + "\n"))
+                q.put(("__uploaded__", r))
+            except si.SignalError as e:
+                q.put(("__error__", str(e)))
+            except Exception as e:  # never a silent crash
+                q.put(("__error__", f"{type(e).__name__}: {e}"))
+
+        threading.Thread(target=work_up, daemon=True).start()
+
+    upbtn.configure(command=do_upload)
 
     def pump_all():
         try:
@@ -316,9 +393,21 @@ def gui(preselected=None):
                     if problems:
                         append("\n".join(problems) + "\n")
                     open_folder(out)
+                    if ok:
+                        upbtn.pack(pady=(0, 8), before=logbox)
                     messagebox.showinfo(tr("title"), f"{tr('done')}: {ok} OK, {bad} ✗\n{out}\n\nPASOS-SIGNAL.txt")
+                elif isinstance(item, tuple) and item[0] == "__uploaded__":
+                    r = item[1]
+                    btn.configure(state="normal")
+                    upbtn.configure(state="normal")
+                    root.clipboard_clear()
+                    root.clipboard_append(r["link"])
+                    append(f"\n{tr('done')}: {r['link']}\n")
+                    messagebox.showinfo(tr("title"), tr("up_done").format(
+                        link=r["link"], inst=tr("up_inst") if r.get("installed") else tr("up_inst_no")))
                 elif isinstance(item, tuple) and item[0] == "__error__":
                     btn.configure(state="normal")
+                    upbtn.configure(state="normal")
                     append(f"\nERROR: {item[1]}\n")
                     messagebox.showerror(tr("title"), item[1])
                 else:
@@ -344,6 +433,22 @@ def main(argv=None):
     if argv and argv[0] == "--convert":
         import w2s_convert
         return w2s_convert.main(argv[1:])
+    if argv and argv[0] == "--selftest":  # CI: do the optional libraries load inside the frozen binary?
+        import emoji_labels
+        import emoji_suggest  # noqa: F401  (imports numpy)
+        import onnxruntime
+        import tokenizers
+        import websocket
+        import signal_import  # noqa: F401
+        return 0 if emoji_labels.LABELS and onnxruntime.get_available_providers() and tokenizers and websocket else 1
+    if argv and argv[0] == "--suggest":  # emoji_suggest.py CLI inside the frozen app (also used to test the model)
+        import emoji_suggest
+        sys.argv = ["w2s-stickers --suggest"] + argv[1:]
+        emoji_suggest.main()
+        return 0
+    if argv and argv[0] == "--upload":
+        import signal_import
+        return signal_import.main(argv[1:])
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0

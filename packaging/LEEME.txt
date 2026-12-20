@@ -25,11 +25,14 @@ PASO 3 - Conviértelos para Signal
   2. Pulsa "Elegir ZIP" y selecciona el ZIP del paso 2. Pulsa "Convertir".
   3. Al terminar se abre una carpeta con los stickers listos (001.png, 002.png...).
 
-PASO 4 - Súbelos a Signal
-  1. En Signal Desktop: menú Archivo > "Crear/Subir pack de stickers".
-  2. Arrastra todos los .png de la carpeta, elige un emoji para cada uno, pon título y autor.
+PASO 4 - Súbelos a Signal (automático)
+  1. Cierra Signal Desktop del todo (también el icono de la bandeja del sistema).
+  2. En la app, tras convertir, pulsa "Subir a Signal". Revisa el pack y acepta: la app abre Signal
+     en modo local, sube el pack con los emojis ya puestos, copia el enlace al portapapeles y
+     vuelve a abrir Signal. No hay que arrastrar nada ni elegir emojis.
   3. Los packs NO se pueden editar ni borrar. Prueba primero con 2 stickers y míralo en el móvil.
-  (Dentro de la carpeta hay un archivo PASOS-SIGNAL.txt con estos pasos y los emojis sugeridos.)
+  (La primera vez la app descarga un modelo pequeño de IA, ~155 MB, para elegir los emojis.)
+  Alternativa manual: Signal Desktop > Archivo > Crear/subir pack de stickers (Alt si no ves el menú).
 
 Notas
   - Funciona solo con tu propia sesión de WhatsApp Web; no envía nada a ningún servidor.
@@ -50,5 +53,6 @@ STEP 2 - Capture: open https://web.whatsapp.com (press F5 if it was already open
 STEP 3 - Convert: run  w2s-stickers  (w2s-stickers.exe) from the W2S-Stickers folder. On Windows
          SmartScreen may warn: "More info" > "Run anyway" (the app is not code-signed).
          Choose the ZIP, click "Convert". A folder with ready PNG files opens.
-STEP 4 - Upload: Signal Desktop > File > "Create/Upload Sticker Pack"; drag in the PNGs, pick an
-         emoji for each, set title/author. Packs cannot be edited or deleted: try 2 stickers first.
+STEP 4 - Upload: quit Signal Desktop completely, then click "Upload to Signal" in the app: it uploads the
+         pack with emojis already picked, copies the link and reopens Signal. Packs cannot be edited or
+         deleted: try 2 stickers first. (Manual: Signal Desktop > File > Create/upload sticker pack.)
