@@ -39,7 +39,7 @@ Ve a [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest), 
 Chrome puede avisar al arrancar de «extensiones en modo desarrollador»: cierra el aviso.
 
 ### 3. Captura tus stickers
-1. Abre <https://web.whatsapp.com> (pulsa **F5** si ya la tenías abierta). Aparece un panel flotante **W2S sticker capture**: se mueve arrastrando su barra superior y el botón de la extensión en la barra de Firefox lo oculta o lo muestra.
+1. Abre <https://web.whatsapp.com> e inicia sesión. La extensión está **apagada por defecto**: pulsa su icono en la barra del navegador (en Chrome, si no lo ves, está en el menú de la pieza de puzle: fíjalo). El icono muestra **ON** y aparece el panel flotante **W2S sticker capture** (se mueve arrastrando su barra superior). Pulsa el icono otra vez para apagarla.
 2. Marca **Auto-capture**, abre el selector de stickers (favoritos, recientes o cualquier pack) o un chat, y **haz scroll**: verás aparecer las miniaturas.
 3. Escribe el nombre del pack y el autor, y pulsa **Export ZIP**. Se guarda `nombre-autor-w2s-stickers.zip` en Descargas.
 

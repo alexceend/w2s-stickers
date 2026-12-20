@@ -16,7 +16,7 @@
 
 Move your favorite WhatsApp stickers to Signal.
 
-W2S Sticker Capture adds a small floating panel to WhatsApp Web. Open the sticker picker (favorites, recents, any pack) or a chat, scroll, and the add-on collects every sticker as it appears, including animated ones. Then press **Export ZIP** and use the free **W2S Stickers** app to convert the ZIP into a ready-to-upload Signal pack.
+W2S Sticker Capture adds a small floating panel to WhatsApp Web. It is off until you click its toolbar button. Open the sticker picker (favorites, recents, any pack) or a chat, scroll, and the add-on collects every sticker as it appears, including animated ones. Then press **Export ZIP** and use the free **W2S Stickers** app to convert the ZIP into a ready-to-upload Signal pack.
 
 **Features**
 - Auto-capture while you scroll, or scan what is on screen with one click
@@ -37,7 +37,7 @@ Open source (MIT): https://github.com/alexceend/w2s-stickers
 
 Lleva tus stickers favoritos de WhatsApp a Signal.
 
-W2S Sticker Capture añade un pequeño panel flotante a WhatsApp Web. Abre el selector de stickers (favoritos, recientes, cualquier pack) o un chat, haz scroll y el complemento recoge cada sticker según aparece, también los animados. Después pulsa **Export ZIP** y usa la aplicación gratuita **W2S Stickers** para convertir el ZIP en un pack listo para subir a Signal.
+W2S Sticker Capture añade un pequeño panel flotante a WhatsApp Web. Está apagado hasta que pulsas su botón de la barra. Abre el selector de stickers (favoritos, recientes, cualquier pack) o un chat, haz scroll y el complemento recoge cada sticker según aparece, también los animados. Después pulsa **Export ZIP** y usa la aplicación gratuita **W2S Stickers** para convertir el ZIP en un pack listo para subir a Signal.
 
 **Funciones**
 - Captura automática mientras haces scroll, o escaneo de lo visible con un clic

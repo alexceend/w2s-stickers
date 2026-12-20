@@ -23,8 +23,10 @@ PASO 1 - Instala la extensión (una sola vez)
 
 PASO 2 - Captura tus stickers desde WhatsApp Web
   1. Entra en https://web.whatsapp.com e inicia sesión. Pulsa F5 si ya la tenías abierta.
-  2. Aparece un panel flotante "W2S sticker capture" (se mueve arrastrando la barra superior;
-     el botón de la extensión en la barra de Firefox lo oculta/muestra).
+  2. La extensión está APAGADA por defecto: pulsa su icono en la barra del navegador (en Chrome,
+     si no lo ves, está en el menú de la pieza de puzle: fíjalo). El icono muestra "ON" y aparece
+     el panel flotante "W2S sticker capture" (se mueve arrastrando la barra superior).
+     Pulsa el icono otra vez para apagarla.
   3. Marca "Auto-capture while I scroll", abre el selector de stickers (favoritos, recientes,
      cada pack) o un chat, y haz scroll por la lista. Verás aparecer las miniaturas.
   4. Escribe el nombre del pack y el autor, y pulsa "Export ZIP".
@@ -56,8 +58,9 @@ You need: Firefox (for WhatsApp Web) and Signal Desktop. No Python or other soft
 
 STEP 1 - Install the add-on in Firefox (once): drag  w2s-stickers.xpi  into a Firefox window,
          click "Add" and accept the permissions.
-STEP 2 - Capture: open https://web.whatsapp.com (press F5 if it was already open). A floating
-         panel appears. Tick "Auto-capture while I scroll", open the sticker picker or a chat and
+STEP 2 - Capture: open https://web.whatsapp.com (press F5 if it was already open). The add-on is
+         OFF by default: click its toolbar icon (badge ON; in Chrome it may be under the puzzle-piece menu)
+         and the floating panel appears. Tick "Auto-capture while I scroll", open the sticker picker or a chat and
          scroll. Enter pack name/author and click "Export ZIP" (saved to Downloads).
 STEP 3 - Convert: run  w2s-stickers  (w2s-stickers.exe) from the W2S-Stickers folder. On Windows
          SmartScreen may warn: "More info" > "Run anyway" (the app is not code-signed).

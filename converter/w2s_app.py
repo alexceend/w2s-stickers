@@ -160,7 +160,7 @@ GUIDE = {
         ("1  Instala la extensión en Firefox (una sola vez)", "s"),
         ("En Firefox: pulsa «Instalar» arriba (o arrastra w2s-stickers.xpi a una ventana de Firefox) y «Añadir». En Chrome/Edge/Brave: abre chrome://extensions, activa «Modo desarrollador», «Cargar descomprimida» y elige la carpeta chrome-extension.", ""),
         ("2  Captura tus stickers", "s"),
-        ("Abre web.whatsapp.com (pulsa F5 si ya estaba abierto). Aparece un panel flotante «W2S sticker capture». "
+        ("Abre web.whatsapp.com (pulsa F5 si ya estaba abierto). Pulsa el icono de la extensión en la barra (muestra ON) y aparece el panel «W2S sticker capture». "
          "Marca «Auto-capture», abre el selector de stickers (favoritos, recientes o un pack) o un chat y haz scroll: "
          "verás aparecer las miniaturas. Escribe nombre del pack y autor y pulsa «Export ZIP»; se guarda en Descargas.", ""),
         ("3  Conviértelos", "s"),
@@ -176,7 +176,7 @@ GUIDE = {
         ("1  Install the add-on in Firefox (once)", "s"),
         ("Firefox: click “Install” above (or drag w2s-stickers.xpi into a Firefox window) and “Add”. Chrome/Edge/Brave: open chrome://extensions, turn on “Developer mode”, “Load unpacked” and pick the chrome-extension folder.", ""),
         ("2  Capture your stickers", "s"),
-        ("Open web.whatsapp.com (press F5 if it was already open). A floating “W2S sticker capture” panel appears. "
+        ("Open web.whatsapp.com (press F5 if it was already open). Click the add-on icon in the toolbar (it shows ON) and the “W2S sticker capture” panel appears. "
          "Tick “Auto-capture”, open the sticker picker (favorites, recents or a pack) or a chat and scroll: "
          "thumbnails appear. Enter a pack name and author, then click “Export ZIP”; it is saved to Downloads.", ""),
         ("3  Convert them", "s"),
@@ -232,8 +232,8 @@ T.update({
     "g2": ("Captura tus stickers", "Capture your stickers"),
     "g3": ("Convierte", "Convert"),
     "g4": ("Sube a Signal", "Upload to Signal"),
-    "g2_txt": ("Abre WhatsApp Web, marca «Auto-capture» en el panel flotante, abre el selector de stickers, haz scroll y pulsa «Export ZIP».",
-               "Open WhatsApp Web, tick “Auto-capture” in the floating panel, open the sticker picker, scroll and press “Export ZIP”."),
+    "g2_txt": ("Abre WhatsApp Web, pulsa el icono de la extensión (ON), marca «Auto-capture», abre el selector de stickers, haz scroll y pulsa «Export ZIP».",
+               "Open WhatsApp Web, click the add-on icon (ON), tick “Auto-capture”, open the sticker picker, scroll and press “Export ZIP”."),
     "g2_btn": ("Abrir WhatsApp Web", "Open WhatsApp Web"),
     "g3_txt": ("Elige el ZIP que exportó la extensión y pulsa «Convertir y subir». La app ajusta los stickers a lo que admite Signal y elige un emoji para cada uno.",
                "Pick the ZIP the add-on exported and press “Convert and upload”. The app fits the stickers to Signal's limits and picks an emoji for each."),
