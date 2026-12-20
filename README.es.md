@@ -39,6 +39,20 @@ En Signal Desktop: **Archivo → Crear/Subir pack de stickers**. Arrastra todos 
 
 ⚠️ Los packs **no se pueden editar ni borrar**. Prueba primero con 2 stickers y míralos en el móvil.
 
+### Emojis automáticos (opcional, avanzado)
+El creador de Signal Desktop obliga a elegir el emoji de cada sticker a mano y no tiene opción para hacerlo en bloque. Lo único automático es subir el pack con [`signal-cli`](https://github.com/AsamK/signal-cli), que lee los emojis de `manifest.json`:
+
+```bash
+# 1. emojis sugeridos por una IA pequeña local (CLIP, ~155 MB la primera vez), escritos en el manifest
+pip install -r converter/requirements-emoji.txt
+python3 converter/emoji_suggest.py CARPETA-SIGNAL emojis.json --download --apply
+# 2. vincula signal-cli a tu cuenta (una vez; escanea el QR en Signal del móvil: Ajustes → Dispositivos vinculados)
+signal-cli link -n w2s
+# 3. sube el pack: imprime el enlace para instalarlo
+signal-cli -a +TUNUMERO uploadStickerPack CARPETA-SIGNAL/manifest.json
+```
+Los emojis sugeridos aciertan bien en animales, objetos y escenas y peor en emociones y memes; revisa la lista que imprime el paso 1. Los packs no se pueden editar ni borrar.
+
 ## Cómo funciona
 - La extensión (`extension/`) solo lee las imágenes que WhatsApp Web ya ha descifrado en tu pestaña; no envía nada a ningún sitio.
 - El conversor (`converter/`) ajusta tamaño, fps y colores de los animados para cumplir el límite de Signal (APNG, ≤ 300 KB, ≤ 3 s) y valida el resultado con las mismas reglas que Signal Desktop.

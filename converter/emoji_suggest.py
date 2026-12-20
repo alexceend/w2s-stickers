@@ -2,10 +2,11 @@
 """Suggest one emoji per sticker with a tiny local CLIP model (zero-shot, ONNX, CPU). Nothing leaves your machine
 (the only network use is the optional one-off model download).
 
-  python3 emoji_suggest.py OUTDIR emojis.json [--model-dir DIR] [--download] [--top 3]
+  python3 emoji_suggest.py OUTDIR emojis.json [--model-dir DIR] [--download] [--top 3] [--apply]
 
 OUTDIR is a converted pack (NNN.png). Writes {"001": "😺", ...} usable with `w2s_convert.py --emoji-map`, and
-prints the top candidates with scores so doubtful ones can be corrected by hand. Needs: onnxruntime, tokenizers,
+prints the top candidates with scores so doubtful ones can be corrected by hand. With --apply the suggestions are also
+written into OUTDIR/manifest.json (this is what `signal-cli uploadStickerPack` reads, so no emoji is picked by hand). Needs: onnxruntime, tokenizers,
 numpy, Pillow (see requirements-emoji.txt). Model: Xenova/clip-vit-base-patch32 (quantized ONNX, ~155 MB)."""
 import argparse
 import json
@@ -138,6 +139,7 @@ def main():
     ap.add_argument("--model-dir", type=Path, default=default_model_dir())
     ap.add_argument("--download", action="store_true", help="fetch the model (~155 MB) if missing")
     ap.add_argument("--top", type=int, default=3)
+    ap.add_argument("--apply", action="store_true", help="also write the emojis into OUTDIR/manifest.json")
     a = ap.parse_args()
     if a.download and any(not (a.model_dir / f).exists() for f in FILES):
         a.model_dir.mkdir(parents=True, exist_ok=True)
@@ -149,6 +151,17 @@ def main():
     for k, v in res.items():
         print(k, "  ".join(f"{e} {p:.0%}" for e, p in v))
     print(f"{len(res)} stickers -> {a.dest}")
+    if a.apply:
+        mp = Path(a.outdir) / "manifest.json"
+        man = json.loads(mp.read_text("utf-8"))
+        n = 0
+        for st in man["stickers"]:
+            key = Path(st.get("file", "")).stem
+            if key in res:
+                st["emoji"] = res[key][0][0]
+                n += 1
+        mp.write_text(json.dumps(man, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        print(f"{n} emojis written to {mp}")
 
 
 if __name__ == "__main__":
