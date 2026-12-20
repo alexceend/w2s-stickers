@@ -115,7 +115,7 @@ jobs:
       - name: Assemble one zip per OS
         run: |
           set -e
-          test -f parts/extension/w2s-stickers.xpi || { echo "::error::No signed add-on (w2s-stickers.xpi). Configure the AMO_JWT_ISSUER and AMO_JWT_SECRET repository secrets and re-run: a non-programmer cannot install an unsigned add-on in Firefox."; exit 1; }
+          test -f parts/extension/w2s-stickers.xpi || { echo "::error::No signed add-on (w2s-stickers.xpi). Configure the AMO_JWT_ISSUER and AMO_JWT_SECRET repository secrets and use *Re-run ALL jobs* (not just failed ones) or push a new tag: a non-programmer cannot install an unsigned add-on in Firefox."; exit 1; }
           tag="${GITHUB_REF_NAME}"
           mkdir -p release
           for os in windows linux; do

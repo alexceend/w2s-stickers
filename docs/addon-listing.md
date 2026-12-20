@@ -27,7 +27,7 @@ W2S Sticker Capture adds a small floating panel to WhatsApp Web. Open the sticke
 
 **Privacy:** everything happens in your browser. The add-on only reads the sticker images that WhatsApp Web has already decrypted and displayed in your own tab, saves nothing except the ZIP you export, and sends no data anywhere (no network requests, no analytics).
 
-**Permissions:** access to `web.whatsapp.com` (to find the stickers on the page) and `downloads`/`storage`/`activeTab` (to save your ZIP and toggle the panel).
+**Permissions:** access to `web.whatsapp.com` (to find the stickers on the page) and `activeTab` (to show/hide the panel from the toolbar button); your ZIP is saved through the normal browser download.
 
 Unofficial: not affiliated with or endorsed by WhatsApp/Meta or Signal. Only convert stickers you have the right to use.
 
@@ -48,7 +48,7 @@ W2S Sticker Capture añade un pequeño panel flotante a WhatsApp Web. Abre el se
 
 **Privacidad:** todo ocurre en tu navegador. El complemento solo lee las imágenes de stickers que WhatsApp Web ya ha descifrado y mostrado en tu propia pestaña, no guarda nada salvo el ZIP que exportas y no envía datos a ningún sitio (sin peticiones de red ni analítica).
 
-**Permisos:** acceso a `web.whatsapp.com` (para encontrar los stickers) y `downloads`/`storage`/`activeTab` (para guardar tu ZIP y mostrar/ocultar el panel).
+**Permisos:** acceso a `web.whatsapp.com` (para encontrar los stickers) y `activeTab` (para mostrar/ocultar el panel desde el botón de la barra); el ZIP se guarda con la descarga normal del navegador.
 
 No oficial: sin relación con WhatsApp/Meta ni con Signal. Convierte solo stickers que tengas derecho a usar.
 

@@ -385,6 +385,8 @@ def convert_pack(input_path, outdir, default_emoji="\U0001F600", title=None, aut
     src = Source(input_path)
     meta = src.meta()
     entries = meta["stickers"]
+    if not entries:
+        raise ConvertError("meta.json lists no stickers")
     if len(entries) > MAX_STICKERS:
         raise ConvertError(f"{len(entries)} stickers listed; Signal allows {MAX_STICKERS}")
     out = Path(outdir)
@@ -484,9 +486,13 @@ def main(argv=None):
     ap.add_argument("--author")
     ap.add_argument("--emoji-map", help="JSON {\"001\": \"😀\", ...} keyed by OUTPUT number (as printed by label_sheet.py) or source file name; overrides meta.json")
     a = ap.parse_args(argv)
+    od = Path(a.outdir)
+    if od.exists() and (not od.is_dir() or any(od.glob("*.png"))):
+        print(f"error: output '{od}' is a file or already holds PNGs; pick an empty/new folder", file=sys.stderr)
+        return 2
     try:
         m, _, fails = convert_pack(a.input, a.outdir, a.default_emoji, a.title, a.author, emoji_map=_load_emoji_map(a.emoji_map))
-    except ConvertError as ex:
+    except (ConvertError, OSError) as ex:
         print(f"error: {ex}", file=sys.stderr)
         return 2
     print(f"{len(m['stickers'])} converted, {len(fails)} failed")

@@ -19,9 +19,7 @@
   },
   "permissions": [
     "https://web.whatsapp.com/*",
-    "downloads",
-    "activeTab",
-    "storage"
+    "activeTab"
   ],
   "content_scripts": [
     {
