@@ -5,6 +5,7 @@
 const api = typeof browser !== "undefined" ? browser : chrome;
 const action = api.action || api.browserAction;
 const WA = /^https:\/\/web\.whatsapp\.com\//;
+const pending = new Set();  // tabs whose content script we are still waiting for: further clicks are ignored
 
 function badge(tabId, on) {
   try {
@@ -13,25 +14,33 @@ function badge(tabId, on) {
   } catch (e) { /* badge is cosmetic */ }
 }
 
-async function toggle(tabId) {
-  const r = await api.tabs.sendMessage(tabId, { w2s: "toggle" });
+async function send(tabId, msg) {
+  const r = await api.tabs.sendMessage(tabId, msg);
   badge(tabId, !!(r && r.on));
 }
 
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
 action.onClicked.addListener(async (tab) => {
-  if (!tab || !WA.test(tab.url || "")) return;
+  if (!tab || !WA.test(tab.url || "") || pending.has(tab.id)) return;
   try {
-    await toggle(tab.id);
-  } catch (e) {
-    // Content script not injected yet (the tab was open before the add-on was installed): reload it once, then turn it ON
-    // as soon as the page has loaded (WhatsApp Web takes a while, so retry for ~20 s).
-    await api.tabs.reload(tab.id);
-    for (let i = 0; i < 14; i++) {
-      await new Promise((ok) => setTimeout(ok, 1500));
-      try { await toggle(tab.id); return; } catch (e2) { /* not ready yet */ }
+    await send(tab.id, { w2s: "toggle" });
+    return;
+  } catch (e) { /* no content script yet */ }
+  pending.add(tab.id);
+  try {
+    // Opened before the add-on was installed: reload once. If the page is simply still loading, just wait for it.
+    if (tab.status !== "loading") await api.tabs.reload(tab.id);
+    // Ask for an explicit ON (not a toggle) as soon as the page is ready; WhatsApp Web is slow, retry ~25 s.
+    for (let i = 0; i < 17; i++) {
+      await sleep(1500);
+      try { await send(tab.id, { w2s: "set", on: true }); return; } catch (e2) { /* not ready yet */ }
     }
-  }
+  } catch (e) { /* the tab went away */ } finally { pending.delete(tab.id); }
 });
 
-// A page load starts OFF again: clear the badge.
-api.tabs.onUpdated.addListener((tabId, info) => { if (info.status === "loading") badge(tabId, false); });
+// A fresh page always starts OFF: the content script announces it, so only real loads clear the badge
+// (not pushState / hash changes, which keep the panel alive).
+api.runtime.onMessage.addListener((msg, sender) => {
+  if (msg && msg.w2s === "loaded" && sender && sender.tab) badge(sender.tab.id, false);
+});

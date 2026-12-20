@@ -95,11 +95,14 @@
   }
   try {
     (typeof browser !== "undefined" ? browser : chrome).runtime.onMessage.addListener((msg, _sender, reply) => {
-      if (msg && msg.w2s === "toggle") {
-        reply({ on: setEnabled(host.style.display === "none") });
+      if (msg && (msg.w2s === "toggle" || msg.w2s === "set")) {
+        const want = msg.w2s === "set" ? !!msg.on : host.style.display === "none";
+        reply({ on: setEnabled(want) });
         return true;  // the reply is sent synchronously, `true` keeps Chrome's channel open as well
       }
     });
+    // Tell the toolbar button this page starts OFF (clears a stale "ON" badge after a real page load).
+    (typeof browser !== "undefined" ? browser : chrome).runtime.sendMessage({ w2s: "loaded" }).catch(() => {});
   } catch (e) { /* not in extension context */ }
 
   function stickerLike(el) {
