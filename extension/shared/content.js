@@ -9,7 +9,7 @@
 
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;";
-  host.style.display = "block";
+  host.style.display = "none";  // OFF by default: the toolbar button turns it on
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `
     <style>
@@ -56,8 +56,7 @@
     const dark = cl.contains("dark") || (!cl.contains("light") && matchMedia("(prefers-color-scheme: dark)").matches);
     root.querySelector(".p").classList.toggle("light", !dark);
   };
-  applyTheme();
-  new MutationObserver(applyTheme).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  const themeObs = new MutationObserver(applyTheme);  // only observed while the panel is ON
   const $ = (id) => root.getElementById(id);
 
   $("tg").onclick = () => {
@@ -81,10 +80,25 @@
     ev.preventDefault();
   });
 
-  // Toolbar button (background.js) toggles visibility.
+  // Toolbar button (background.js): ON shows the panel and starts watching; OFF hides it and stops everything.
+  function setEnabled(on) {
+    if (on) {
+      host.style.display = "block";
+      applyTheme();
+      themeObs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    } else {
+      host.style.display = "none";
+      themeObs.disconnect();
+      if ($("auto").checked) { $("auto").checked = false; $("auto").onchange(); }  // stop auto-capture
+    }
+    return on;
+  }
   try {
-    (typeof browser !== "undefined" ? browser : chrome).runtime.onMessage.addListener((msg) => {
-      if (msg && msg.w2s === "toggle") host.style.display = host.style.display === "none" ? "block" : "none";
+    (typeof browser !== "undefined" ? browser : chrome).runtime.onMessage.addListener((msg, _sender, reply) => {
+      if (msg && msg.w2s === "toggle") {
+        reply({ on: setEnabled(host.style.display === "none") });
+        return true;  // the reply is sent synchronously, `true` keeps Chrome's channel open as well
+      }
     });
   } catch (e) { /* not in extension context */ }
 
