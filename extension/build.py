@@ -7,6 +7,7 @@ Writes the unpacked add-on to <out_dir> and a <out_dir>.zip next to it. The two 
 line of code; only the manifest differs. Load <out_dir> as a temporary/unpacked add-on while developing.
 """
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -21,6 +22,8 @@ TARGETS = ("firefox", "chrome")
 def build(target, version, out):
     if target not in TARGETS:
         raise SystemExit(f"target must be one of {TARGETS}")
+    if not re.fullmatch(r"\d{1,5}(\.\d{1,5}){0,3}", str(version)):
+        raise SystemExit(f"version must be 1-4 dot-separated integers (e.g. 0.1.5), not {version!r}")
     out = Path(out)
     if out.exists():
         shutil.rmtree(out)

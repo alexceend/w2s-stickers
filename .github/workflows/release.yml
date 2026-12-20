@@ -71,7 +71,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Assemble both add-ons (version comes from the tag: AMO refuses to sign the same version twice)
+      - name: Assemble both add-ons (the version comes from the tag, AMO refuses to sign the same version twice)
         run: |
           v=0.0.0
           case "$GITHUB_REF" in refs/tags/v*) v="${GITHUB_REF_NAME#v}";; esac

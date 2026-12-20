@@ -64,7 +64,7 @@ Chrome may show a "disable developer mode extensions" notice at startup: dismiss
 
 The code lives once in `extension/shared/`; `extension/firefox/` and `extension/chrome/` only hold each browser's `manifest.json`, and `python3 extension/build.py <firefox|chrome> <version> <out_dir>` assembles them.
 
-1. Firefox: `python3 extension/build.py firefox dev dist/firefox`, then `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → `dist/firefox/manifest.json`. Chrome: `python3 extension/build.py chrome dev dist/chrome`, then `chrome://extensions` → **Load unpacked** → `dist/chrome`.
+1. Firefox: `python3 extension/build.py firefox 0.0.1 dist/firefox`, then `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → `dist/firefox/manifest.json`. Chrome: `python3 extension/build.py chrome 0.0.1 dist/chrome`, then `chrome://extensions` → **Load unpacked** → `dist/chrome`.
 2. **Reload your WhatsApp Web tab (F5)**: Firefox only injects content scripts into pages loaded after the add-on.
 3. A floating, draggable, translucent panel appears (Catppuccin Mocha/Latte, follows WhatsApp's theme). The toolbar
    button shows/hides it.
