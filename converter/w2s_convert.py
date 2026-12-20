@@ -180,35 +180,49 @@ MIN_SMOOTH_FPS = 8
 CFAC = {None: 1.0, 128: 0.65, 64: 0.5, 32: 0.4}  # rough relative size of a palette-reduced frame
 
 
-def attempts(animated, eff_fps):
+def attempt_tiers(animated, eff_fps):
     """(scale, fps, colors) candidates ordered by estimated size, largest (= best quality) first, so the
     first one that fits uses the byte budget best. Tier 1 keeps motion smooth (>= MIN_SMOOTH_FPS);
     lower frame rates are a last resort (tier 2)."""
     cost = lambda t: t[0] ** 2 * max(t[1], 1) * CFAC[t[2]]
     if not animated:
         c = [(sc, 0, co) for sc in SCALES for co in (None, *QUANT)]
-        return sorted(c, key=cost, reverse=True)
+        return [sorted(c, key=cost, reverse=True)]
     fps_list = [f for f in FPS_LADDER if f <= eff_fps + 0.5] or [FPS_LADDER[-1]]
     floor = min(MIN_SMOOTH_FPS, fps_list[0])
     smooth = [f for f in fps_list if f >= floor]
     low = [f for f in fps_list if f < floor]
     t1 = sorted(((sc, f, co) for sc in SCALES for f in smooth for co in (None, *QUANT)), key=cost, reverse=True)
     t2 = sorted(((sc, f, co) for sc in SCALES for f in low for co in (None, *QUANT)), key=cost, reverse=True)
-    return t1 + t2
+    return [t for t in (t1, t2) if t]  # searched separately: size is only monotone WITHIN a tier
 
 
 def convert_sticker(data, cap=MAX_BYTES):
     """-> (png_bytes, info dict). Raises ConvertError if it cannot fit.
 
-    Candidates (scale, fps, colors) are ordered best quality first and file size is (nearly)
-    monotone along that order, so the first one that fits is found by bisection with a fast
-    zlib level, then refined with level 9 on its neighbours. Lossless 512x512 APNGs can be
-    10 MB, so a linear scan (one slow encode per candidate) took minutes per sticker."""
+    Smooth candidates (>= MIN_SMOOTH_FPS) are searched first and on their own; low frame rates are only
+    tried when no smooth candidate fits (bisecting one list that mixed both tiers landed in the low tier
+    and skipped smooth candidates that fit, giving 2-5 fps stickers)."""
     frames, durs = load_frames(data)
     animated = len(frames) > 1
     total = sum(durs)
     eff_fps = len(frames) / (min(total, MAX_MS) / 1000)
-    cands = list(attempts(animated, eff_fps))
+    err = None
+    for cands in attempt_tiers(animated, eff_fps):
+        try:
+            return _search(frames, durs, animated, total, cands, cap)
+        except ConvertError as e:
+            err = e
+    raise err
+
+
+def _search(frames, durs, animated, total, cands, cap):
+    """Best candidate of one tier.
+
+    Candidates (scale, fps, colors) are ordered best quality first and file size is (nearly)
+    monotone along that order, so the first one that fits is found by bisection with a fast
+    zlib level, then refined with level 9 on its neighbours. Lossless 512x512 APNGs can be
+    10 MB, so a linear scan (one slow encode per candidate) took minutes per sticker."""
     probe = {}  # (scale, colors) -> size of first frame alone (lower bound)
     memo = {}   # (index, level) -> (png|None, cv, dd)
 
