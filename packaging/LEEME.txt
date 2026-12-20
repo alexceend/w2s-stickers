@@ -2,7 +2,13 @@ W2S STICKERS  -  Pasa tus stickers de WhatsApp a Signal
 =========================================================
 (English below)
 
-Necesitas: Firefox (para WhatsApp Web) y Signal Desktop. No hace falta instalar Python ni nada más.
+Necesitas 3 cosas (no hace falta instalar Python):
+  - Signal Desktop, vinculado a tu móvil:  https://signal.org/download/
+  - Firefox (la extensión solo existe para Firefox, no Chrome):  https://www.mozilla.org/firefox/new/
+  - Esta aplicación y la extensión (w2s-stickers.xpi): vienen en esta carpeta; última versión en
+    https://github.com/alexceend/w2s-stickers/releases/latest
+Al abrir la aplicación, la sección "Guía" marca con ✓/✗ lo que ya tienes y lo que falta, con botones
+para descargarlo o instalar la extensión.
 
 PASO 1 - Instala la extensión en Firefox (una sola vez)
   1. Abre Firefox.
@@ -26,11 +32,10 @@ PASO 3 - Conviértelos para Signal
   3. Al terminar se abre una carpeta con los stickers listos (001.png, 002.png...).
 
 PASO 4 - Súbelos a Signal (automático)
-  1. Cierra Signal Desktop del todo (también el icono de la bandeja del sistema).
-  2. En la app, tras convertir, pulsa "Subir a Signal". Revisa el pack y acepta: la app abre Signal
+  1. En la app, tras convertir, pulsa "Subir a Signal". Revisa el pack y acepta: la app abre Signal
      en modo local, sube el pack con los emojis ya puestos, copia el enlace al portapapeles y
-     vuelve a abrir Signal. No hay que arrastrar nada ni elegir emojis.
-  3. Los packs NO se pueden editar ni borrar. Prueba primero con 2 stickers y míralo en el móvil.
+     vuelve a abrir Signal (si estaba abierto lo cierra ella; guarda antes lo que estés escribiendo). No hay que arrastrar nada ni elegir emojis.
+  2. Los packs NO se pueden editar ni borrar. Prueba primero con 2 stickers y míralo en el móvil.
   (La primera vez la app descarga un modelo pequeño de IA, ~155 MB, para elegir los emojis.)
   Alternativa manual: Signal Desktop > Archivo > Crear/subir pack de stickers (Alt si no ves el menú).
 

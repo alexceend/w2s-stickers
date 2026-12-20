@@ -27,7 +27,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --onedir --windowed --name w2s-stickers
           --paths converter --collect-all onnxruntime --collect-submodules tokenizers
-          --hidden-import emoji_suggest --hidden-import emoji_labels --hidden-import signal_import
+          --hidden-import emoji_suggest --hidden-import emoji_labels --hidden-import signal_import --hidden-import setup_check
           --hidden-import websocket converter/w2s_app.py
       - name: Smoke test the FROZEN app headless on generated fixtures
         shell: python

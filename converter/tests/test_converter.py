@@ -440,6 +440,23 @@ def test_smooth_framerate_is_never_traded_for_size_when_it_fits():
     assert info["animated"] and info["bytes"] <= c.MAX_BYTES, info
     assert info["fps"] >= c.MIN_SMOOTH_FPS, info
 
+
+def test_setup_check_detects_addon_and_xpi(tmp_path):
+    import json
+    import setup_check as sc
+    base = tmp_path / "ff"
+    (base / "p1.default").mkdir(parents=True)
+    ext = base / "p1.default" / "extensions.json"
+    ext.write_text(json.dumps({"addons": [{"id": sc.ADDON_ID, "active": True, "userDisabled": False}]}))
+    assert sc.addon_installed([base])
+    ext.write_text(json.dumps({"addons": [{"id": sc.ADDON_ID, "active": True, "userDisabled": True}]}))
+    assert not sc.addon_installed([base])
+    ext.write_text("not json")
+    assert not sc.addon_installed([base])
+    assert not sc.addon_installed([tmp_path / "missing"])
+    (tmp_path / "w2s-stickers.xpi").write_bytes(b"x")
+    assert sc.find_xpi([tmp_path]).endswith("w2s-stickers.xpi") and sc.find_xpi([tmp_path / "nope"]) is None
+
 if __name__ == "__main__":
     import inspect
     import tempfile

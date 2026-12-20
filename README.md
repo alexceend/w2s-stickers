@@ -14,6 +14,16 @@ web.whatsapp.com ──► Firefox add-on ──► w2s-stickers.zip ──► c
 
 ## Quick start (no programming needed)
 
+### What you need (3 things)
+
+| What | Used for | Where |
+|---|---|---|
+| **Signal Desktop** (linked to your phone) | receives the pack | <https://signal.org/download/> |
+| **Firefox** + the **W2S add-on** | captures the stickers from WhatsApp Web (the add-on is Firefox-only, not for Chrome) | <https://www.mozilla.org/firefox/new/> · the add-on (`.xpi`) is in the download below |
+| **The W2S Stickers app** | converts and uploads the pack | [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest) |
+
+No Python needed. When you open the app, its **Guide** section shows which of these you already have (✓) and which are missing (✗), with a button to download them or install the add-on.
+
 Download `w2s-stickers-vX.Y.Z-windows.zip` (or `-linux.zip`) from the
 [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest) page and unzip it. It contains:
 
@@ -29,7 +39,7 @@ Download `w2s-stickers-vX.Y.Z-windows.zip` (or `-linux.zip`) from the
 2. **Capture.** Open <https://web.whatsapp.com> (press **F5** if it was already open). A floating **W2S sticker capture** panel appears (drag its title bar to move it; the toolbar button hides/shows it). Tick **Auto-capture**, open the sticker picker (favorites, recents or any pack) or a chat, and **scroll**: thumbnails appear. Enter a pack name and author, then click **Export ZIP** (saved to Downloads as `name-author-w2s-stickers.zip`).
 3. **Convert.** Double-click `W2S-Stickers/w2s-stickers` (`.exe` on Windows). The window has a sidebar with a **Guide** section with these same steps. In **Convert**, click **Choose ZIP…**, pick the ZIP and click **Convert**. A folder with Signal-ready files (`001.png`…) opens, plus a `PASOS-SIGNAL.txt`.
    The first time, the app downloads a small emoji model (~155 MB, checksum-verified, runs locally) and **picks an emoji for every sticker automatically**.
-4. **Upload.** Quit Signal Desktop completely (tray icon too), then click **Upload to Signal**. The app opens Signal in local mode, uploads the pack with the emojis already set, copies the install link to your clipboard and reopens Signal. Nothing to drag, nothing to pick by hand. (Manual alternative: *File → Create/upload sticker pack* in Signal Desktop.)
+4. **Upload.** Click **Upload to Signal**. If Signal Desktop is open the app closes it (finish what you are typing first), opens it in local mode, uploads the pack with the emojis already set, copies the install link to your clipboard and reopens Signal. Nothing to drag, nothing to pick by hand. (Manual alternative: *File → Create/upload sticker pack* in Signal Desktop.)
 
 > How it works: Signal Desktop is started with a debugging port bound to `127.0.0.1` and the pack is handed, encrypted, to the same upload function Signal's own sticker creator uses. It needs Signal Desktop linked to your phone; no password is read or stored. While the app has Signal open in this mode any program on your computer could talk to it, so the app closes that instance as soon as the upload ends.
 

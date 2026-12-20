@@ -8,7 +8,15 @@ Pasa tus stickers de WhatsApp (estáticos **y animados**) a un pack de stickers 
 
 ## Tutorial (sin saber programar)
 
-Necesitas **Firefox** (con WhatsApp Web) y **Signal Desktop**. No hace falta instalar Python.
+### Qué necesitas (3 cosas) y dónde conseguirlas
+
+| Qué | Para qué | Dónde |
+|---|---|---|
+| **Signal Desktop** (vinculado a tu móvil) | recibe el pack | <https://signal.org/download/> |
+| **Firefox** + la extensión **W2S** | captura los stickers de WhatsApp Web (la extensión solo existe para Firefox, no para Chrome) | <https://www.mozilla.org/firefox/new/> · la extensión (`.xpi`) viene en la descarga de abajo |
+| **La aplicación W2S Stickers** | convierte y sube el pack | [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest) |
+
+No hace falta instalar Python. Al abrir la aplicación, la sección **Guía** te dice qué de esto ya tienes (✓) y qué falta (✗), con un botón para descargarlo o instalar la extensión.
 
 ### 1. Descarga
 Ve a [**Releases**](https://github.com/alexceend/w2s-stickers/releases/latest), baja `w2s-stickers-vX.Y.Z-windows.zip` (o `-linux.zip`) y descomprímelo. Dentro hay:
@@ -35,8 +43,7 @@ Arrastra `w2s-stickers.xpi` a una ventana de Firefox y pulsa **Añadir**.
 > Windows puede avisar «Windows protegió su PC» porque la app no está firmada digitalmente: pulsa **Más información → Ejecutar de todos modos**.
 
 ### 5. Súbelos a Signal (automático)
-1. Cierra **Signal Desktop del todo** (también el icono de la bandeja).
-2. En la app, tras convertir, pulsa **Subir a Signal**. Te enseña el pack con los emojis y te avisa de que no se podrá editar ni borrar; si aceptas, la app abre Signal en modo local, sube el pack con los emojis ya puestos, copia el enlace de instalación al portapapeles y vuelve a abrir Signal. No hay que arrastrar nada ni elegir emojis a mano.
+1. En la app, tras convertir, pulsa **Subir a Signal**. Te enseña el pack con los emojis y te avisa de que no se podrá editar ni borrar; si aceptas, la app cierra Signal si estaba abierto (guarda antes lo que estés escribiendo), lo abre en modo local, sube el pack con los emojis ya puestos, copia el enlace de instalación al portapapeles y vuelve a abrir Signal. No hay que arrastrar nada ni elegir emojis a mano.
 
 ⚠️ Los packs **no se pueden editar ni borrar**. Prueba primero con 2 stickers.
 

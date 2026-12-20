@@ -146,7 +146,7 @@ GUIDE = {
     True: [
         ("Cómo pasar tus stickers de WhatsApp a Signal", "h"),
         ("1  Instala la extensión en Firefox (una sola vez)", "s"),
-        ("Arrastra el archivo w2s-stickers.xpi (está junto a esta aplicación) a una ventana de Firefox y pulsa «Añadir».", ""),
+        ("Pulsa «Instalar» arriba (o arrastra w2s-stickers.xpi, que está junto a esta aplicación, a una ventana de Firefox) y pulsa «Añadir».", ""),
         ("2  Captura tus stickers", "s"),
         ("Abre web.whatsapp.com (pulsa F5 si ya estaba abierto). Aparece un panel flotante «W2S sticker capture». "
          "Marca «Auto-capture», abre el selector de stickers (favoritos, recientes o un pack) o un chat y haz scroll: "
@@ -162,7 +162,7 @@ GUIDE = {
     False: [
         ("How to move your WhatsApp stickers to Signal", "h"),
         ("1  Install the add-on in Firefox (once)", "s"),
-        ("Drag the file w2s-stickers.xpi (next to this app) into a Firefox window and click “Add”.", ""),
+        ("Click “Install” above (or drag w2s-stickers.xpi, next to this app, into a Firefox window) and click “Add”.", ""),
         ("2  Capture your stickers", "s"),
         ("Open web.whatsapp.com (press F5 if it was already open). A floating “W2S sticker capture” panel appears. "
          "Tick “Auto-capture”, open the sticker picker (favorites, recents or a pack) or a chat and scroll: "
@@ -196,6 +196,13 @@ T.update({
     "up_wait": ("Se está subiendo el pack. Espera a que termine para cerrar la ventana.",
                 "The pack is being uploaded. Wait for it to finish before closing the window."),
     "up_inst_no": ("Ábrelo en Signal para instalarlo.", "Open it in Signal to install it."),
+    "req_title": ("Antes de empezar necesitas:", "Before you start you need:"),
+    "req_signal": ("Signal Desktop (vinculado a tu móvil)", "Signal Desktop (linked to your phone)"),
+    "req_firefox": ("Firefox", "Firefox"),
+    "req_addon": ("Extensión W2S en Firefox", "W2S add-on in Firefox"),
+    "req_download": ("Descargar", "Download"),
+    "req_install": ("Instalar", "Install"),
+    "req_ff_first": ("Instala Firefox primero", "Install Firefox first"),
     "tab_guide": ("Guía", "Guide"),
     "tab_conv": ("Convertir", "Convert"),
     "subtitle": ("De WhatsApp a Signal", "From WhatsApp to Signal"),
@@ -362,6 +369,8 @@ def gui(preselected=None):
         st.configure("TLabel", background=c["base"], foreground=c["text"])
         st.configure("Title.TLabel", font=(FONT[0], 18, "bold"), foreground=c["accent"])
         st.configure("Sub.TLabel", foreground=c["sub"])
+        st.configure("Ok.TLabel", foreground=c["ok"], font=(FONT[0], 11, "bold"))
+        st.configure("Bad.TLabel", foreground=c["err"], font=(FONT[0], 11, "bold"))
         st.configure("TEntry", fieldbackground=c["s0"], foreground=c["text"], insertcolor=c["text"],
                      bordercolor=c["s1"], padding=5)
         st.configure("TButton", background=c["s0"], foreground=c["text"], bordercolor=c["s1"], padding=(12, 6), focuscolor=c["s0"])
@@ -424,9 +433,12 @@ def gui(preselected=None):
 
     tabs = {}
     navs = {}
+    hooks = {}  # filled later (refresh of the requirements panel)
 
     def show(name):
         tabs[name].tkraise()
+        if name == "guide" and "refresh" in hooks:
+            hooks["refresh"]()
         for k, b in navs.items():
             b.set_selected(k == name)
 
@@ -442,9 +454,47 @@ def gui(preselected=None):
     for f in tabs.values():
         f.grid(row=0, column=0, sticky="nsew")
 
-    # ---- guide tab
+    # ---- guide tab: what the computer has / still needs, then the steps
+    import setup_check as sc
+    import webbrowser
+    ttk.Label(tab_guide, text=tr("req_title"), style="Sub.TLabel").pack(anchor="w")
+    reqs = {}
+    for key in ("signal", "firefox", "addon"):
+        row_ = ttk.Frame(tab_guide)
+        row_.pack(fill="x", pady=2)
+        lab = ttk.Label(row_, text="", style="Bad.TLabel")
+        lab.pack(side="left")
+        b = rbtn(row_, tr("req_download"), None)
+        b.pack(side="right")
+        reqs[key] = (lab, b)
+
+    def refresh_reqs(_e=None):
+        r = sc.check_all()
+        names = {"signal": tr("req_signal"), "firefox": tr("req_firefox"), "addon": tr("req_addon")}
+        actions = {"signal": (tr("req_download"), lambda: webbrowser.open(sc.URL_SIGNAL)),
+                   "firefox": (tr("req_download"), lambda: webbrowser.open(sc.URL_FIREFOX))}
+        if r["xpi"] and r["firefox_cmd"]:
+            actions["addon"] = (tr("req_install"), lambda: (sc.install_addon(r["xpi"], r["firefox_cmd"]),
+                                                            root.after(6000, refresh_reqs)))
+        elif r["firefox_cmd"] or r["firefox"]:
+            actions["addon"] = (tr("req_download"), lambda: webbrowser.open(sc.URL_RELEASES))
+        for key, (lab, b) in reqs.items():
+            ok = bool(r[key])
+            lab.configure(text=("✓  " if ok else "✗  ") + names[key], style="Ok.TLabel" if ok else "Bad.TLabel")
+            if ok or key not in actions or (key == "addon" and not r["firefox"]):
+                b.pack_forget()
+                if key == "addon" and not ok and not r["firefox"]:
+                    lab.configure(text="✗  " + names[key] + "  (" + tr("req_ff_first") + ")")
+            else:
+                text, cmd = actions[key]
+                b.configure(text=text, command=cmd)
+                if not b.winfo_ismapped():
+                    b.pack(side="right")
+
+    hooks["refresh"] = refresh_reqs
     gbox = ttk.Frame(tab_guide)
     gbox.pack(fill="both", expand=True, pady=(10, 8))
+    root.bind("<FocusIn>", lambda e: e.widget is root and refresh_reqs())
     gt = text_widget(gbox, "guide")
     gsb = ttk.Scrollbar(gbox, orient="vertical", command=gt.yview)
     gt.configure(yscrollcommand=gsb.set)
